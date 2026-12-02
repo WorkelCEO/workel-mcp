@@ -475,7 +475,11 @@ async function relayWellKnown(
     'Access-Control-Allow-Origin': '*',
   };
   try {
-    const upstream = await deps.fetch(upstreamUrl, { method: 'GET', headers: { accept: 'application/json' } });
+    // Called unbound, never as `deps.fetch(...)`: on Workers the runtime's
+    // fetch throws "Illegal invocation" when `this` is anything but the
+    // global, and a method call makes `this` the deps object.
+    const doFetch = deps.fetch;
+    const upstream = await doFetch(upstreamUrl, { method: 'GET', headers: { accept: 'application/json' } });
     const body = await upstream.text();
     if (!upstream.ok) {
       log(deps.logger, 'warn', 'remote.well_known_upstream_status', { status: upstream.status });
@@ -544,8 +548,11 @@ async function dispatch(
   // spec requires that 401 ("invalid or expired tokens MUST receive a HTTP
   // 401 response"), and ChatGPT re-runs OAuth only on it.
   let upstreamRejectedBearer = false;
+  // Unbound on purpose: see `relayWellKnown` (Workers' fetch rejects any
+  // `this` but the global with "Illegal invocation").
+  const doFetch = deps.fetch;
   const trackingFetch: FetchLike = async (input, init) => {
-    const response = await deps.fetch(input, init);
+    const response = await doFetch(input, init);
     if (response.status === 401) upstreamRejectedBearer = true;
     return response;
   };
