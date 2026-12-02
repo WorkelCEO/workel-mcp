@@ -91,6 +91,11 @@ export const API_ERROR_CODES = [
   // Default-deny terminal: a route that asserted no scope middleware at all.
   { code: 'scope_not_asserted', status: 403, type: 'permission_error' }, // app/Http/Middleware/RequireAssertedApiKeyScope.php:26-29
 
+  // Plan rules (config/plan_features.php): a hand-made key on a plan without
+  // the Public API, and a connected AI tool trying to write on Free.
+  { code: 'plan_required', status: 403, type: 'permission_error' }, // app/Http/Middleware/EnsureApiKeyScope.php (plan_required)
+  { code: 'plan_read_only', status: 403, type: 'permission_error' }, // app/Http/Middleware/EnsureApiKeyScope.php (plan_read_only)
+
   // Authenticated + correctly scoped, but denied at the per-project permission layer.
   { code: 'forbidden', status: 403, type: 'permission_error' }, // app/Http/Controllers/Api/PublicApi/V1/TasksController.php:243-252
 
@@ -156,6 +161,16 @@ const ERROR_CODE_MESSAGES: Record<KnownApiErrorCode, string> = {
     'This route requires an explicitly asserted API key scope, and the server found none asserted for ' +
     'it. This points at a server-side routing or tool-definition problem rather than anything the caller ' +
     'did wrong, and should not occur through the tools this MCP server exposes.',
+
+  plan_required:
+    "This workspace's plan does not include API access, so API keys cannot be used on it (the Public " +
+    'API comes with the Max and Team plans). This will not succeed by retrying. The hosted connector at ' +
+    'mcp.workel.com, which signs in with OAuth instead of a key, works on every plan.',
+
+  plan_read_only:
+    "This workspace's plan lets connected AI tools read but not make changes, so this write was refused. " +
+    'This will not succeed by retrying: tell the user that creating or changing things from here needs a ' +
+    'paid Workel plan, and that reading still works.',
 
   forbidden:
     "The request was authenticated and the API key's scope was sufficient, but access to this specific " +

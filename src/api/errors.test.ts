@@ -246,3 +246,16 @@ describe('terminal computation', () => {
     expect(mapApiError(422, envelope('validation_error'), null).terminal).toBe(true);
   });
 });
+
+describe('plan errors get specific guidance, not the unknown-code fallback', () => {
+  it.each([
+    ['plan_required', /does not include API access/],
+    ['plan_read_only', /read but not make changes/],
+  ])('%s', (code, pattern) => {
+    const mapped = mapApiError(403, { error: { type: 'permission_error', code, message: 'x' } });
+    expect(mapped.code).toBe(code);
+    expect(mapped.terminal).toBe(true);
+    expect(mapped.message).toMatch(pattern);
+    expect(mapped.message).not.toMatch(/no specific guidance/);
+  });
+});

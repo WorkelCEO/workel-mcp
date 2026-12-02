@@ -18,7 +18,7 @@
 import { z } from 'zod';
 import type { WireCursorPage, WireItem, WireProject } from '../api/types';
 import { mapProjectFromWire } from '../api/mapping';
-import { listEnvelope, omitLongText, truncateText } from '../output';
+import { MAX_LIST_ITEMS, listEnvelope, omitLongText, truncateText } from '../output';
 import { defineTool, type ToolFactory } from './defineTool';
 import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema } from './conventions';
 
@@ -27,7 +27,9 @@ const SCOPE = 'read:projects';
 const LIST_DESCRIPTION =
   "List the projects visible to this API key's workspace. Never includes archived projects, " +
   'private projects, or the per-user inbox project — those are not reachable through this API at ' +
-  "all. Each project's `description` is omitted from this list view (call workel_get_project for " +
+  'all. Results are NOT in creation order (ids are random), so a newly created project can be on ' +
+  'any page: whenever `next_cursor` is not null, keep paging before concluding a project is missing. ' +
+  "Each project's `description` is omitted from this list view (call workel_get_project for " +
   'the full description of one project); every other field is present. Results are ordered by id ' +
   'and paginated via an opaque `cursor` — pass the `next_cursor` from a previous call to get the ' +
   'next page; a `null` next_cursor means there are no more pages. ' +
@@ -45,7 +47,10 @@ export const workelListProjects: ToolFactory = (client) =>
     name: 'workel_list_projects',
     description: LIST_DESCRIPTION,
     inputSchema: {
-      limit: limitSchema,
+      // A full page by default: workspaces rarely have more projects than one
+      // page holds, and a model that reads only the first page of 25 reported
+      // projects as "missing" when they sorted onto page two.
+      limit: limitSchema.removeDefault().default(MAX_LIST_ITEMS),
       cursor: z.string().optional(),
     },
     annotations: { ...READ_ANNOTATIONS, title: 'List projects' },

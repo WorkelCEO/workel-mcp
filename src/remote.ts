@@ -18,7 +18,10 @@
  * an unconditional early return — that order IS the security property, not
  * an implementation detail:
  *
- *   1. method      — only POST is ever handled; everything else is 405.
+ *   1. method      — only POST is ever handled; everything else is 405,
+ *                    except GET /health and, in OAuth mode, the OAuth
+ *                    discovery documents (see `wellKnownUpstream`), which are
+ *                    public and credential-free.
  *   2. Origin      — a PRESENT, disallowed Origin is 403. An ABSENT Origin
  *                    is allowed: server-to-server connectors (the only
  *                    caller this endpoint is designed for) send none, and
@@ -37,7 +40,11 @@
  *                     (`RouteServiceProvider.php`), so this front door is
  *                     never the tighter one. Exceeding it is a 429
  *                     response carrying `Retry-After`.
- *   5. dispatch     — a brand-new `WorkelApiClient` bound to THIS request's
+ *   5. dispatch     — if the Public API answers any call with 401 (an
+ *                     expired or revoked token), the whole response becomes
+ *                     an HTTP 401 with the same challenge as step 3, so the
+ *                     client refreshes or re-authorizes instead of failing
+ *                     every tool call. Otherwise: a brand-new `WorkelApiClient` bound to THIS request's
  *                     bearer, a brand-new `buildServer()` result, and a
  *                     brand-new stateless transport, connected and handed
  *                     the request. Nothing from one request — client,
@@ -396,6 +403,92 @@ async function resolveDisplayName(
   }
 }
 
+/**
+ * The `WWW-Authenticate` value for every 401 this server sends. In OAuth mode
+ * it carries `resource_metadata` (the discovery handshake); otherwise it stays
+ * bare, because a static-`Authorization` client is known to ignore its own
+ * header once a challenge advertises OAuth metadata (D10).
+ */
+function bearerChallenge(deps: RemoteHandlerDeps): string {
+  return isOAuthMode(deps) ? `Bearer resource_metadata="${deps.protectedResourceMetadataUrl}"` : 'Bearer';
+}
+
+function isOAuthMode(deps: RemoteHandlerDeps): deps is RemoteHandlerDeps & { protectedResourceMetadataUrl: string } {
+  return typeof deps.protectedResourceMetadataUrl === 'string' && deps.protectedResourceMetadataUrl !== '';
+}
+
+function unauthorized(
+  respond: (status: number, headers: Record<string, string>, body?: string) => void,
+  deps: RemoteHandlerDeps
+): void {
+  respond(401, { 'Content-Type': 'application/json', 'WWW-Authenticate': bearerChallenge(deps) }, JSON.stringify(jsonRpcError(-32001, 'Unauthorized')));
+}
+
+/**
+ * The discovery documents a client may look for on THIS origin rather than
+ * following the `resource_metadata` link on the 401:
+ *
+ *   - RFC 9728 protected-resource metadata, at the root and path-suffixed
+ *     (`/mcp`) forms. ChatGPT fetches it from the MCP server's own origin, and
+ *     the 2025-11-25 MCP spec makes the same well-known lookup the fallback
+ *     for every client. Before this, both forms hit the POST-only rule and got
+ *     a 405, so a client that does not read the challenge could not connect.
+ *   - RFC 8414 authorization-server metadata. Clients built on the 2025-03-26
+ *     MCP spec treat the MCP server's origin as the authorization server and
+ *     look here first.
+ *
+ * Both are relayed, never restated: the documents live on the authorization
+ * server (Laravel) and are fetched from there, so there is one source of truth
+ * and the `resource` / `issuer` values can never drift between two copies.
+ * Only in OAuth mode; otherwise these paths behave exactly as before.
+ */
+const PROTECTED_RESOURCE_PATHS = new Set(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp']);
+const AUTHORIZATION_SERVER_PATHS = new Set([
+  '/.well-known/oauth-authorization-server',
+  '/.well-known/oauth-authorization-server/mcp',
+]);
+
+function wellKnownUpstream(path: string, deps: RemoteHandlerDeps): string | null {
+  if (!isOAuthMode(deps)) return null;
+  if (PROTECTED_RESOURCE_PATHS.has(path)) return deps.protectedResourceMetadataUrl;
+  if (AUTHORIZATION_SERVER_PATHS.has(path)) {
+    // The authorization server is the metadata document's own origin
+    // (auth.workel.com serves both); RFC 8414 puts its document at the root.
+    try {
+      return new URL('/.well-known/oauth-authorization-server', deps.protectedResourceMetadataUrl).toString();
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+async function relayWellKnown(
+  upstreamUrl: string,
+  respond: (status: number, headers: Record<string, string>, body?: string) => void,
+  deps: RemoteHandlerDeps
+): Promise<void> {
+  // Public, credential-free documents: a browser-based client (e.g. the MCP
+  // Inspector) reads them cross-origin, so they carry a wildcard CORS header.
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Origin': '*',
+  };
+  try {
+    const upstream = await deps.fetch(upstreamUrl, { method: 'GET', headers: { accept: 'application/json' } });
+    const body = await upstream.text();
+    if (!upstream.ok) {
+      log(deps.logger, 'warn', 'remote.well_known_upstream_status', { status: upstream.status });
+      respond(upstream.status === 404 ? 404 : 502, headers, JSON.stringify({ error: 'metadata_unavailable' }));
+      return;
+    }
+    respond(200, { ...headers, 'Cache-Control': upstream.headers.get('cache-control') ?? 'public, max-age=3600' }, body);
+  } catch (err) {
+    log(deps.logger, 'warn', 'remote.well_known_upstream_failed', { reason: err instanceof Error ? err.name : 'unknown' });
+    respond(502, headers, JSON.stringify({ error: 'metadata_unavailable' }));
+  }
+}
+
 function collectResponseHeaders(webResponse: Response): Record<string, string> {
   const headers: Record<string, string> = {};
   webResponse.headers.forEach((value, key) => {
@@ -444,10 +537,23 @@ async function dispatch(
   bearer: string,
   deps: RemoteHandlerDeps
 ): Promise<void> {
+  // Notes whether the Public API rejected this bearer. A tool error inside a
+  // 200 is invisible to the client's auth layer, so an expired or revoked
+  // OAuth token used to fail every tool call forever: the client never saw
+  // the 401 that tells it to refresh or re-authorize. The MCP authorization
+  // spec requires that 401 ("invalid or expired tokens MUST receive a HTTP
+  // 401 response"), and ChatGPT re-runs OAuth only on it.
+  let upstreamRejectedBearer = false;
+  const trackingFetch: FetchLike = async (input, init) => {
+    const response = await deps.fetch(input, init);
+    if (response.status === 401) upstreamRejectedBearer = true;
+    return response;
+  };
+
   const client = createWorkelApiClient({
     baseUrl: deps.baseUrl,
     apiKey: bearer,
-    fetch: deps.fetch,
+    fetch: trackingFetch,
     sleep: defaultSleep,
   });
 
@@ -496,6 +602,15 @@ async function dispatch(
 
     const webResponse = await transport.handleRequest(webRequest);
     const bodyText = await webResponse.text();
+
+    // `initialize` probes /me (resolveDisplayName), so a dead token is caught
+    // at connect time too, not only on the first tool call.
+    if (upstreamRejectedBearer) {
+      log(deps.logger, 'warn', 'remote.upstream_rejected_bearer', {});
+      unauthorized(respond, deps);
+      return;
+    }
+
     respond(webResponse.status, collectResponseHeaders(webResponse), bodyText);
   } catch (err) {
     // An oversized body is the caller's fault and is not an internal error:
@@ -551,6 +666,12 @@ export function createRemoteHandler(deps: RemoteHandlerDeps): RemoteRequestHandl
       return;
     }
 
+    const wellKnown = method === 'GET' ? wellKnownUpstream((req.url ?? '').split('?')[0], deps) : null;
+    if (wellKnown !== null) {
+      await relayWellKnown(wellKnown, respond, deps);
+      return;
+    }
+
     if (method !== 'POST') {
       respond(405, { Allow: 'POST', 'Content-Type': 'application/json' }, JSON.stringify(jsonRpcError(-32000, 'Method not allowed. This endpoint only accepts POST.')));
       return;
@@ -570,8 +691,7 @@ export function createRemoteHandler(deps: RemoteHandlerDeps): RemoteRequestHandl
     // is not `wk_`-shaped, and the prefix test was only ever a shape check,
     // never verification. In static-bearer mode the original `wk_` filter
     // still applies. Either way the upstream API is what actually decides.
-    const oauthMode = typeof deps.protectedResourceMetadataUrl === 'string' && deps.protectedResourceMetadataUrl !== '';
-    const bearerAccepted = bearer !== null && (oauthMode || WK_BEARER_PATTERN.test(bearer));
+    const bearerAccepted = bearer !== null && (isOAuthMode(deps) || WK_BEARER_PATTERN.test(bearer));
 
     if (!bearerAccepted) {
       log(deps.logger, 'warn', 'remote.auth_rejected', { reason: bearer === null ? 'missing' : 'bad_prefix' });
@@ -579,16 +699,8 @@ export function createRemoteHandler(deps: RemoteHandlerDeps): RemoteRequestHandl
       // `resource_metadata` off this 401 to find the protected-resource
       // document, and from there the authorization server. Anthropic honours
       // it ONLY on a 401 — never on a 200 — so this response code and this
-      // header have to travel together.
-      //
-      // Without a metadata URL configured the challenge stays bare, because a
-      // static-`Authorization` client is known to ignore its own header once a
-      // challenge advertises OAuth metadata (docs/MCP_SERVER_PLAN.md, D10).
-      const challenge = oauthMode
-        ? `Bearer resource_metadata="${deps.protectedResourceMetadataUrl}"`
-        : 'Bearer';
-
-      respond(401, { 'Content-Type': 'application/json', 'WWW-Authenticate': challenge }, JSON.stringify(jsonRpcError(-32001, 'Unauthorized')));
+      // header have to travel together (see `bearerChallenge`).
+      unauthorized(respond, deps);
       return;
     }
 
