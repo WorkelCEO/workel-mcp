@@ -517,3 +517,118 @@ describe('createRemoteHandler: liveness probe', () => {
     expect(captured.status).toBe(401);
   });
 });
+
+describe('createRemoteHandler: a bearer the API rejects becomes an HTTP 401', () => {
+  const METADATA_URL = 'https://auth.workel.test/.well-known/oauth-protected-resource';
+  const apiKeyRequired = { error: { type: 'authentication_error', code: 'api_key_required', message: 'A workspace API key is required.' } };
+
+  it('answers a tool call whose upstream call 401s with HTTP 401 + the resource_metadata challenge, so the client refreshes', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(jsonResponse(401, apiKeyRequired));
+    const { deps } = makeHarness({ protectedResourceMetadataUrl: METADATA_URL }, fetchMock);
+    const handler = createRemoteHandler(deps);
+    const { res, captured } = fakeResponse();
+
+    await handler(fakeRequest({ headers: { authorization: 'Bearer expired-oauth-token' }, body: toolsCallBody('workel_whoami') }), res);
+
+    expect(captured.status).toBe(401);
+    expect(captured.headers?.['WWW-Authenticate']).toBe(`Bearer resource_metadata="${METADATA_URL}"`);
+  });
+
+  it('catches a dead token at initialize too, because initialize probes /me', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(jsonResponse(401, apiKeyRequired));
+    const { deps } = makeHarness({ protectedResourceMetadataUrl: METADATA_URL }, fetchMock);
+    const handler = createRemoteHandler(deps);
+    const { res, captured } = fakeResponse();
+    const initialize = {
+      jsonrpc: '2.0',
+      id: 0,
+      method: 'initialize',
+      params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } },
+    };
+
+    await handler(fakeRequest({ headers: { authorization: 'Bearer expired-oauth-token' }, body: initialize }), res);
+
+    expect(captured.status).toBe(401);
+  });
+
+  it('keeps the bare challenge in static-bearer mode', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(jsonResponse(401, apiKeyRequired));
+    const { deps } = makeHarness({}, fetchMock);
+    const handler = createRemoteHandler(deps);
+    const { res, captured } = fakeResponse();
+
+    await handler(fakeRequest({ headers: { authorization: 'Bearer wk_revoked' }, body: toolsCallBody('workel_whoami') }), res);
+
+    expect(captured.status).toBe(401);
+    expect(captured.headers?.['WWW-Authenticate']).toBe('Bearer');
+  });
+
+  it('OVER-REACH GUARD: a 403 (scope or plan) stays a tool error inside a 200, never a 401', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(
+      jsonResponse(403, { error: { type: 'permission_error', code: 'plan_read_only', message: 'Read only.' } })
+    );
+    const { deps } = makeHarness({ protectedResourceMetadataUrl: METADATA_URL }, fetchMock);
+    const handler = createRemoteHandler(deps);
+    const { res, captured } = fakeResponse();
+
+    await handler(fakeRequest({ headers: { authorization: 'Bearer good-token' }, body: toolsCallBody('workel_whoami') }), res);
+
+    expect(captured.status).toBe(200);
+  });
+});
+
+describe('createRemoteHandler: OAuth discovery documents on the MCP origin', () => {
+  const METADATA_URL = 'https://auth.workel.test/.well-known/oauth-protected-resource';
+  const PRM = { resource: 'https://mcp.workel.test/mcp', authorization_servers: ['https://auth.workel.test'] };
+
+  it.each(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'])(
+    'relays the protected-resource document at %s, with no auth',
+    async (path) => {
+      const fetchMock = jest.fn().mockResolvedValue(jsonResponse(200, PRM));
+      const { deps } = makeHarness({ protectedResourceMetadataUrl: METADATA_URL }, fetchMock);
+      const handler = createRemoteHandler(deps);
+      const { res, captured } = fakeResponse();
+
+      await handler(fakeRequest({ method: 'GET', url: path }), res);
+
+      expect(captured.status).toBe(200);
+      expect(JSON.parse(captured.body ?? '{}')).toEqual(PRM);
+      expect(captured.headers?.['Access-Control-Allow-Origin']).toBe('*');
+      expect((fetchMock.mock.calls[0] as [string])[0]).toBe(METADATA_URL);
+    }
+  );
+
+  it('relays the authorization-server document from the metadata origin', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(jsonResponse(200, { issuer: 'https://auth.workel.test' }));
+    const { deps } = makeHarness({ protectedResourceMetadataUrl: METADATA_URL }, fetchMock);
+    const handler = createRemoteHandler(deps);
+    const { res, captured } = fakeResponse();
+
+    await handler(fakeRequest({ method: 'GET', url: '/.well-known/oauth-authorization-server' }), res);
+
+    expect(captured.status).toBe(200);
+    expect((fetchMock.mock.calls[0] as [string])[0]).toBe('https://auth.workel.test/.well-known/oauth-authorization-server');
+  });
+
+  it('answers 502, not a crash, when the authorization server is unreachable', async () => {
+    const fetchMock = jest.fn().mockRejectedValue(new TypeError('network down'));
+    const { deps } = makeHarness({ protectedResourceMetadataUrl: METADATA_URL }, fetchMock);
+    const handler = createRemoteHandler(deps);
+    const { res, captured } = fakeResponse();
+
+    await handler(fakeRequest({ method: 'GET', url: '/.well-known/oauth-protected-resource' }), res);
+
+    expect(captured.status).toBe(502);
+  });
+
+  it('OVER-REACH GUARD: without OAuth mode these paths keep the old 405 and reach nothing upstream', async () => {
+    const { deps, fetchMock } = makeHarness();
+    const handler = createRemoteHandler(deps);
+    const { res, captured } = fakeResponse();
+
+    await handler(fakeRequest({ method: 'GET', url: '/.well-known/oauth-protected-resource' }), res);
+
+    expect(captured.status).toBe(405);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

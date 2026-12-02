@@ -42,7 +42,7 @@ describe('workel_list_projects', () => {
     expect(descriptor.scope).toBe('read:projects');
   });
 
-  it('requests GET /projects with limit=25 and no cursor when limit is omitted', async () => {
+  it('requests a full page (limit=50) and no cursor when limit is omitted, so a new project is not hidden on page two', async () => {
     const fetchMock = jest.fn().mockResolvedValue(jsonResponse(200, { data: [], meta: { next_cursor: null } }));
     const descriptor = workelListProjects(makeClient(fetchMock));
 
@@ -51,8 +51,14 @@ describe('workel_list_projects', () => {
 
     const url = requestedUrl(fetchMock);
     expect(url.pathname).toBe('/api/public/v1/projects');
-    expect(url.searchParams.get('limit')).toBe('25');
+    expect(url.searchParams.get('limit')).toBe('50');
     expect(url.searchParams.has('cursor')).toBe(false);
+  });
+
+  it('tells the model the list is not in creation order and to keep paging', () => {
+    const descriptor = workelListProjects(makeClient(jest.fn()));
+    expect(descriptor.description).toMatch(/NOT in creation order/);
+    expect(descriptor.description).toMatch(/keep paging/);
   });
 
   it('forwards an explicit limit and cursor unchanged', async () => {
