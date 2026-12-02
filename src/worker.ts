@@ -96,10 +96,10 @@ function createCollector(): { res: RemoteResponse; response: Promise<Response> }
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const handler = createRemoteHandler({
-      // FetchLike is `typeof fetch`, so the runtime's own global satisfies it
-      // directly — no wrapper, and nothing here can accidentally alter a
-      // request on its way upstream.
-      fetch,
+      // A wrapper, not the bare global: Workers' fetch throws "Illegal
+      // invocation" when called with any `this` but the global, and nothing
+      // downstream should have to remember never to call it as a method.
+      fetch: (input, init) => fetch(input, init),
       logger: {
         // console in Workers goes to the observability log stream. Kept to the
         // same three levels the Node logger uses so log shape does not depend

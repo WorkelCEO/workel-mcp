@@ -632,3 +632,39 @@ describe('createRemoteHandler: OAuth discovery documents on the MCP origin', () 
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('createRemoteHandler: fetch is never called as a method', () => {
+  // Cloudflare Workers' global fetch throws "Illegal invocation" when `this`
+  // is anything but the global. Calling `deps.fetch(...)` makes `this` the
+  // deps object, which broke every hosted tool call in production.
+  function workersLikeFetch(response: () => Response): jest.Mock {
+    return jest.fn(function (this: unknown) {
+      if (this !== undefined && this !== globalThis) {
+        return Promise.reject(new TypeError('Illegal invocation'));
+      }
+      return Promise.resolve(response());
+    });
+  }
+
+  it('dispatches a tool call', async () => {
+    const fetchMock = workersLikeFetch(() => jsonResponse(200, meResponse()));
+    const { deps } = makeHarness({}, fetchMock);
+    const { res, captured } = fakeResponse();
+
+    await createRemoteHandler(deps)(fakeRequest({ headers: { authorization: 'Bearer wk_x' }, body: toolsCallBody('workel_whoami') }), res);
+
+    const body = JSON.parse(captured.body ?? '{}') as { result?: { isError?: boolean } };
+    expect(captured.status).toBe(200);
+    expect(body.result?.isError).toBeFalsy();
+  });
+
+  it('relays a discovery document', async () => {
+    const fetchMock = workersLikeFetch(() => jsonResponse(200, { resource: 'r' }));
+    const { deps } = makeHarness({ protectedResourceMetadataUrl: 'https://auth.workel.test/.well-known/oauth-protected-resource' }, fetchMock);
+    const { res, captured } = fakeResponse();
+
+    await createRemoteHandler(deps)(fakeRequest({ method: 'GET', url: '/.well-known/oauth-protected-resource' }), res);
+
+    expect(captured.status).toBe(200);
+  });
+});
