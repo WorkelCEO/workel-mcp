@@ -82,7 +82,10 @@ export interface MeResponse {
   // `id` is optional purely so existing fixtures and any deployment that
   // predates it still parse; the registry falls back to the name.
   workspace: { name: string; id?: string };
-  key: { name: string; scopes: string[] };
+  // `write_access` is false when the workspace's plan lets this credential read
+  // but not change anything (a connected AI tool on Free). Optional: an API
+  // that predates the field omits it, and a hand-made key always may write.
+  key: { name: string; scopes: string[]; write_access?: boolean };
   rate_limit: { write: { limit: number; remaining: number } };
 }
 

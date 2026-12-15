@@ -41,6 +41,8 @@ import {
   type MeResponse,
 } from './boot';
 import type { ServerCaps } from './server';
+import { READ_TOOLS } from './tools';
+import { WRITE_TOOLS, registeredWriteTools } from './tools/registration';
 
 /**
  * The subset of `BootDeps` (boot.ts) `runDoctor` actually needs — a `Pick`
@@ -96,7 +98,10 @@ export async function runDoctor(deps: DoctorDeps): Promise<number> {
   // static per-descriptor and doesn't depend on the probe succeeding, but is
   // only reported alongside a successful probe below (the tool list is
   // gated on real scopes, which only the probe can supply).
-  const gates = toolScopeGates(client);
+  // The same list `boot` registers from: the read tools, plus the write tools
+  // when the operator opted in. Before, doctor counted read tools only, so a
+  // working write setup was reported as if it had none.
+  const gates = toolScopeGates(client, [...READ_TOOLS, ...registeredWriteTools(config.enableWrites)]);
 
   const lines: string[] = [formatBaseUrlLine(config)];
 
@@ -112,6 +117,15 @@ export async function runDoctor(deps: DoctorDeps): Promise<number> {
   const caps: ServerCaps = { scopes: me.key.scopes };
   const toolNames = permittedToolNames(gates, caps);
   lines.push(...formatProbeLines(me, toolNames));
+
+  if (!config.enableWrites) {
+    const withheld = permittedToolNames(toolScopeGates(client, WRITE_TOOLS), caps);
+    if (withheld.length > 0) {
+      lines.push(
+        `${withheld.length} write tools are off (this key's scopes allow them): set WORKEL_ENABLE_WRITES=true to offer ${withheld.join(', ')}`
+      );
+    }
+  }
 
   stdout(`${redact(lines.join('\n'))}\n`);
   return SUCCESS;

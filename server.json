@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
   "name": "com.workel/mcp",
-  "description": "Official Model Context Protocol server for Workel \u2014 a thin, stateless client of the Workel Public API v1. Exposes read-only tools for projects, tasks, task comments, members, and events to any MCP-speaking AI client. Holds no authority beyond what the configured API key's scopes already grant.",
+  "description": "Official Model Context Protocol server for Workel \u2014 a thin, stateless client of the Workel Public API v1. Exposes tools for projects, tasks, task comments, members, events and tracked time to any MCP-speaking AI client; write tools are offered only with a write scope and an explicit opt-in. Holds no authority beyond what the configured API key's scopes already grant.",
   "version": "0.4.0",
   "repository": {
     "url": "https://github.com/WorkelCEO/workel-mcp",
@@ -31,7 +31,7 @@
         },
         {
           "name": "WORKEL_ENABLE_WRITES",
-          "description": "Local operator consent flag for write tools \u2014 not an authorization boundary. No write tool is registered by the server in this release regardless of this value.",
+          "description": "Local operator consent flag for write tools \u2014 not an authorization boundary. Set to true to offer the write tools the key's write:* scopes allow; anything else offers read tools only.",
           "isRequired": false,
           "isSecret": false
         },

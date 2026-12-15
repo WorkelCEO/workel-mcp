@@ -1,4 +1,11 @@
-import { createRemoteHandler, type RemoteHandlerDeps, type RemoteLogger, type RemoteRequest, type RemoteResponse } from './remote';
+import {
+  createRemoteHandler,
+  resetRemoteStateForTests,
+  type RemoteHandlerDeps,
+  type RemoteLogger,
+  type RemoteRequest,
+  type RemoteResponse,
+} from './remote';
 import type { FetchLike } from './api/client';
 
 /**
@@ -8,11 +15,13 @@ import type { FetchLike } from './api/client';
  *
  * Before this, every one of them reported the same static `workel`, leaving the
  * user with N identical entries and no way to tell which workspace a tool call
- * would reach. These pin the fix AND its cost guarantee: the naming probe runs
- * on `initialize` only, never on a tool call.
+ * would reach. These pin the fix AND its cost guarantee: the name comes from the
+ * one verification probe a bearer already needs, never from a call of its own.
  */
 
 const BASE_URL = 'https://api.workel.test/api/public/v1';
+
+beforeEach(() => resetRemoteStateForTests());
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -116,7 +125,7 @@ async function initializeWith(fetchMock: jest.Mock) {
 
 describe('serverInfo.name is personalised per workspace', () => {
   it('reports the workspace name on initialize', async () => {
-    const fetchMock = jest.fn().mockResolvedValue(jsonResponse(200, meResponse()));
+    const fetchMock = jest.fn(() => Promise.resolve(jsonResponse(200, meResponse())));
 
     const { captured } = await initializeWith(fetchMock);
 
@@ -124,30 +133,26 @@ describe('serverInfo.name is personalised per workspace', () => {
     expect(captured.body).toContain('workel — Acme Inc');
   });
 
-  it('does NOT probe /me for a tools/call — the cost is per session, not per call', async () => {
-    // This is why computeCaps deliberately avoids probing /me: a naming round
-    // trip on every tool call would be a permanent latency tax for a label
-    // nothing reads after the handshake.
-    const fetchMock = jest.fn().mockResolvedValue(jsonResponse(200, meResponse()));
+  it('costs no call of its own: one verification probe per bearer, however many requests follow', async () => {
+    const fetchMock = jest.fn(() => Promise.resolve(jsonResponse(200, meResponse())));
     const { deps } = harness(fetchMock);
     const handler = createRemoteHandler(deps);
-    const { res } = fakeResponse();
 
-    await handler(fakeRequest(TOOLS_CALL, BEARER), res);
+    await handler(fakeRequest(INITIALIZE, BEARER), fakeResponse().res);
+    await handler(fakeRequest(INITIALIZE, BEARER), fakeResponse().res);
+    await handler(fakeRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, BEARER), fakeResponse().res);
 
-    // whoami itself hits /me exactly once. A naming probe would make it two.
-    const meCalls = fetchMock.mock.calls.filter(([url]: [unknown]) => String(url).endsWith('/me'));
+    const meCalls = (fetchMock.mock.calls as unknown as [unknown][]).filter(([url]) => String(url).endsWith('/me'));
     expect(meCalls).toHaveLength(1);
   });
 
-  it('still serves initialize when /me fails — the name is cosmetic, the session is not', async () => {
-    const fetchMock = jest.fn().mockResolvedValue(jsonResponse(500, { error: { code: 'server_error' } }));
+  it('refuses initialize when the bearer cannot be verified at all, instead of opening a session that cannot work', async () => {
+    const fetchMock = jest.fn(() => Promise.resolve(jsonResponse(500, { error: { code: 'server_error' } })));
 
     const { captured } = await initializeWith(fetchMock);
 
-    expect(captured.status).toBe(200);
-    expect(captured.body).toContain('"serverInfo"');
-    expect(captured.body).not.toContain('—');
+    expect(captured.status).toBe(503);
+    expect(captured.body).not.toContain('"serverInfo"');
   });
 
   it('never puts the bearer in the log line when the probe fails', async () => {
@@ -162,9 +167,7 @@ describe('serverInfo.name is personalised per workspace', () => {
     // Workspace names are user-supplied. A newline or escape sequence in a
     // protocol field can break framing or reach a terminal client verbatim.
     const hostile = 'Ac\nme\u001B[31m Inc';
-    const fetchMock = jest.fn().mockResolvedValue(
-      jsonResponse(200, meResponse({ workspace: { id: 'ws_1', name: hostile } }))
-    );
+    const fetchMock = jest.fn(() => Promise.resolve(jsonResponse(200, meResponse({ workspace: { id: 'ws_1', name: hostile } }))));
 
     const { captured } = await initializeWith(fetchMock);
 
@@ -173,9 +176,7 @@ describe('serverInfo.name is personalised per workspace', () => {
   });
 
   it('caps an absurdly long workspace name', async () => {
-    const fetchMock = jest.fn().mockResolvedValue(
-      jsonResponse(200, meResponse({ workspace: { id: 'ws_1', name: 'W'.repeat(300) } }))
-    );
+    const fetchMock = jest.fn(() => Promise.resolve(jsonResponse(200, meResponse({ workspace: { id: 'ws_1', name: 'W'.repeat(300) } }))));
 
     const { captured } = await initializeWith(fetchMock);
 
@@ -186,9 +187,7 @@ describe('serverInfo.name is personalised per workspace', () => {
   });
 
   it('falls back to the plain name when the workspace has no usable name', async () => {
-    const fetchMock = jest.fn().mockResolvedValue(
-      jsonResponse(200, meResponse({ workspace: { id: 'ws_1', name: '   ' } }))
-    );
+    const fetchMock = jest.fn(() => Promise.resolve(jsonResponse(200, meResponse({ workspace: { id: 'ws_1', name: '   ' } }))));
 
     const { captured } = await initializeWith(fetchMock);
 

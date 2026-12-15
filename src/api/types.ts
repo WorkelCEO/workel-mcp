@@ -290,6 +290,11 @@ export interface WireEvent {
   title: string;
   description: string | null;
   date: string | null;
+  /** The event's last day; equal to `date` for an event on one day. Absent on an API older than 2026-12. */
+  end_day?: string | null;
+  all_day?: boolean;
+  /** Invited user ids, without the organiser. Absent on an API older than 2026-12. */
+  invited_user_ids?: string[];
   start_time: string | null;
   end_time: string | null;
   location: string | null;
@@ -306,6 +311,8 @@ export interface Event {
   title: string;
   description: string | null;
   date: string | null;
+  end_day: string | null;
+  all_day: boolean;
   start_time: string | null;
   end_time: string | null;
   location: string | null;
@@ -313,6 +320,8 @@ export interface Event {
   workspace_id: string | null;
   color: string | null;
   repeat: EventRepeat;
+  /** `null` when the API did not say (an older API), never a guessed empty list. */
+  invited_user_ids: string[] | null;
   created_at: string | null;
   updated_at: string | null;
 }

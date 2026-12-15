@@ -26,18 +26,16 @@ import type { WireCursorPage, WireTimeEntry } from '../api/types';
 import { mapTimeEntryFromWire } from '../api/mapping';
 import { listEnvelope, truncateText } from '../output';
 import { defineTool, type ToolFactory } from './defineTool';
-import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema } from './conventions';
+import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema, PAGINATION_NOTE, isoDateOrDateTimeSchema } from './conventions';
 
 const DESCRIPTION =
-  'List time tracked on tasks: each row is one block of time a person ran a timer for or logged by ' +
-  'hand, with the task, its project, who tracked it, started_at, ended_at, duration_seconds, ' +
-  'billable and an optional note. Narrow by task_id, project_id or user_id, and by from/to: from is ' +
-  "inclusive and to is EXCLUSIVE, both compared against each entry's started_at, and either accepts " +
-  'a date (midnight UTC) or a date-time; the window cannot exceed 400 days. A running timer appears ' +
-  'with running: true and ended_at/duration_seconds null; its elapsed time is now minus started_at. ' +
-  'To total time, add duration_seconds across the rows (and the running ones by hand). Only time on ' +
-  "tasks of projects visible to this API key is returned. Paginated via an opaque `cursor`; a `null` " +
-  'next_cursor means there are no more pages. ' +
+  'List time tracked on tasks: one row per block a person timed or logged by hand, with the task, ' +
+  'its project, who tracked it, started_at, ended_at, duration_seconds, billable and a note. ' +
+  "Narrow by task_id, project_id or user_id, and by from/to against each entry's started_at: from " +
+  'is inclusive and to is EXCLUSIVE; each is a date (midnight UTC) or a date-time, and the window ' +
+  'cannot exceed 400 days. A running timer has running: true with ended_at and duration_seconds ' +
+  'null (elapsed = now minus started_at). To total time, add duration_seconds across the rows. ' +
+  PAGINATION_NOTE + ' ' +
   UNTRUSTED_CONTENT_NOTE;
 
 export const workelListTimeEntries: ToolFactory = (client) =>
@@ -47,8 +45,8 @@ export const workelListTimeEntries: ToolFactory = (client) =>
     inputSchema: {
       limit: limitSchema,
       cursor: z.string().optional(),
-      from: z.string().optional(),
-      to: z.string().optional(),
+      from: isoDateOrDateTimeSchema.optional(),
+      to: isoDateOrDateTimeSchema.optional(),
       task_id: z.string().optional(),
       project_id: z.string().optional(),
       user_id: z.string().optional(),

@@ -53,28 +53,20 @@ import { z } from 'zod';
 import type { WireItem, WireTask } from '../api/types';
 import { mapCreateTaskToWire, mapTaskFromWire, type CreateTaskInput } from '../api/mapping';
 import { defineTool, type ToolFactory, type ToolResult } from './defineTool';
-import { UNTRUSTED_CONTENT_NOTE, jsonToolResult } from './conventions';
+import { UNTRUSTED_CONTENT_NOTE, jsonToolResult, IDEMPOTENCY_NOTE } from './conventions';
 
 const SCOPE = 'write:tasks';
 
 const PRIORITY_VALUES = ['low', 'medium', 'high', 'urgent', 'none'] as const;
 
 const DESCRIPTION =
-  'Create a new task. Provide EXACTLY ONE of column_id or project_id to place it: column_id puts it ' +
-  "directly in that board column (a column's `id`, from workel_list_project_columns), while " +
-  "project_id lets the server place it in that project's first open (not-done) column. Giving both " +
-  'is rejected by this tool — the server would silently honor column_id and ignore project_id, and ' +
-  'this tool refuses to do that quietly. Giving neither is also rejected; call ' +
-  'workel_list_project_columns, workel_list_projects, or workel_get_project first to get one of them. ' +
-  'due_time is only meaningful alongside due_date — the server silently drops a due_time given ' +
-  'without a due_date, so this tool rejects that combination instead of creating a task with no time ' +
-  'set and no explanation why. assignee_ids are validated against workspace membership on the ' +
-  'server: any id that is not a member of this workspace rejects the ENTIRE request (no partial ' +
-  'assignment) with a clear error — this tool does not pre-check membership itself, so that ' +
-  'rejection, like any other server-side validation failure, is returned as-is. An optional ' +
-  'idempotency_key, reused across a retry of the exact same call (e.g. when unsure whether a previous ' +
-  "call actually created a task), returns the ORIGINAL task instead of creating a second one — the " +
-  "result's `replayed` field is true when that happened, false for a freshly created task. " +
+  'Create a task. Give EXACTLY ONE of column_id or project_id: column_id (from ' +
+  "workel_list_project_columns) puts it in that column; project_id puts it in the project's first " +
+  'open column. Both, or neither, is refused before anything is sent. due_date is YYYY-MM-DD and ' +
+  'due_time is HH:MM; due_time is only meaningful alongside due_date and is refused without one. ' +
+  'assignee_ids must all be workspace members (workel_list_members): one that is not rejects the ' +
+  'whole request, with no partial assignment. ' +
+  IDEMPOTENCY_NOTE + ' ' +
   UNTRUSTED_CONTENT_NOTE;
 
 interface CreateTaskArgs {

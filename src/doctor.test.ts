@@ -248,3 +248,47 @@ describe('runDoctor: too far #3 — reports only the tools a narrow-scoped key w
     }
   });
 });
+
+describe('doctor counts the write tools the same way boot registers them', () => {
+  const meWithWrites = (): Response =>
+    new Response(
+      JSON.stringify({
+        workspace: { id: 'ws_1', name: 'Acme Inc' },
+        key: { name: 'ci-key', scopes: ['read:tasks', 'write:tasks', 'write:projects'] },
+        rate_limit: { write: { limit: 60, remaining: 59 } },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+
+  async function report(env: Record<string, string>): Promise<string> {
+    let out = '';
+    const { runDoctor } = await import('./doctor');
+    const code = await runDoctor({
+      env: { WORKEL_API_KEY: 'wk_REPLACE_ME', ...env },
+      fetch: jest.fn(() => Promise.resolve(meWithWrites())) as never,
+      stdout: (chunk: string) => {
+        out += chunk;
+      },
+      stderr: () => undefined,
+    });
+    expect(code).toBe(0);
+    return out;
+  }
+
+  it('lists the write tools when WORKEL_ENABLE_WRITES is true', async () => {
+    const out = await report({ WORKEL_ENABLE_WRITES: 'true' });
+
+    expect(out).toContain('workel_create_task');
+    expect(out).toContain('workel_create_project');
+    expect(out).not.toContain('write tools are off');
+  });
+
+  it('says which write tools are being withheld when the flag is off', async () => {
+    const out = await report({});
+
+    expect(out).toMatch(/tools would register: (?!.*workel_create_task)/);
+    expect(out).toContain('4 write tools are off');
+    expect(out).toContain('WORKEL_ENABLE_WRITES=true');
+    expect(out).toContain('workel_add_project_column');
+  });
+});

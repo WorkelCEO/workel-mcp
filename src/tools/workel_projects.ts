@@ -20,26 +20,21 @@ import type { WireCursorPage, WireItem, WireProject } from '../api/types';
 import { mapProjectFromWire } from '../api/mapping';
 import { MAX_LIST_ITEMS, listEnvelope, omitLongText, truncateText } from '../output';
 import { defineTool, type ToolFactory } from './defineTool';
-import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema } from './conventions';
+import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema, PAGINATION_NOTE, NOT_FOUND_NOTE } from './conventions';
 
 const SCOPE = 'read:projects';
 
 const LIST_DESCRIPTION =
-  "List the projects visible to this API key's workspace. Never includes archived projects, " +
-  'private projects, or the per-user inbox project — those are not reachable through this API at ' +
-  'all. Results are NOT in creation order (ids are random), so a newly created project can be on ' +
-  'any page: whenever `next_cursor` is not null, keep paging before concluding a project is missing. ' +
-  "Each project's `description` is omitted from this list view (call workel_get_project for " +
-  'the full description of one project); every other field is present. Results are ordered by id ' +
-  'and paginated via an opaque `cursor` — pass the `next_cursor` from a previous call to get the ' +
-  'next page; a `null` next_cursor means there are no more pages. ' +
+  'List the projects this connection can reach: never archived or private projects, nor personal ' +
+  'inboxes. Results are NOT in creation order (ids are random), so a new project can be on any ' +
+  'page: while next_cursor is not null, keep paging before concluding a project is missing. ' +
+  'description is left out here; workel_get_project returns it. ' +
+  PAGINATION_NOTE + ' ' +
   UNTRUSTED_CONTENT_NOTE;
 
 const GET_DESCRIPTION =
-  'Fetch a single project by id, including its full (possibly truncated) description. A project ' +
-  "id that does not exist, or that exists but isn't visible to this API key (archived, private, " +
-  'the inbox project, or in a different workspace), returns the same not-found result either way — ' +
-  'this tool cannot be used to tell those cases apart. ' +
+  'Fetch one project by id, with its description (truncated when very long). ' +
+  NOT_FOUND_NOTE + ' ' +
   UNTRUSTED_CONTENT_NOTE;
 
 export const workelListProjects: ToolFactory = (client) =>

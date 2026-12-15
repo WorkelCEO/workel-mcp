@@ -63,35 +63,36 @@ import { z } from 'zod';
 import type { WireEvent, WireItem } from '../api/types';
 import { mapCreateEventToWire, mapEventFromWire, type CreateEventInput } from '../api/mapping';
 import { defineTool, type ToolFactory, type ToolResult } from './defineTool';
-import { UNTRUSTED_CONTENT_NOTE, jsonToolResult } from './conventions';
+import { UNTRUSTED_CONTENT_NOTE, jsonToolResult, IDEMPOTENCY_NOTE, isoDateSchema } from './conventions';
 
 const SCOPE = 'write:events';
 
 const REPEAT_VALUES = ['none', 'daily', 'weekly', 'monthly', 'yearly'] as const;
 
+/** The API's `date_format:H:i`: two digits each, 24-hour. */
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 const DESCRIPTION =
-  'Create a new calendar event. repeat defaults to "none" when omitted. When repeat is anything else ' +
-  '(daily/weekly/monthly/yearly), repeat_interval — an integer count of the repeat unit, e.g. 2 for ' +
-  '"every 2 weeks" when repeat is weekly — is REQUIRED: this tool rejects the call up front, with no ' +
-  'request sent, if repeat is not "none" and repeat_interval is missing, since the server would 422 ' +
-  'that exact combination anyway. end_time must be strictly after start_time (both H:i-formatted ' +
-  'times) — this tool does NOT pre-check that ordering itself; a bad combination is returned as the ' +
-  "server's own validation error, unchanged. project_id (optional) scopes the event to a project " +
-  'instead of the whole workspace; a foreign-workspace, private, inbox, or genuinely nonexistent ' +
-  'project id all 422 the exact same way, by design — there is no way to tell those cases apart ' +
-  'through this tool. invited_user_ids (optional): a nonexistent user id 422s the WHOLE request, but ' +
-  'an existing user who simply is not a member of this workspace is silently DROPPED from the invite ' +
-  'list rather than rejected — call workel_list_members first to confirm an id is both a real user AND ' +
-  'a member of this workspace before inviting them, since a successful-looking response does not by ' +
-  'itself prove everyone requested was actually invited. ' +
+  'Create a calendar event. date is its first day (YYYY-MM-DD). For a timed event give start_time ' +
+  'and end_time as HH:MM (24-hour); an end_time earlier than start_time means it ends the next ' +
+  'day. For an all-day event set all_day: true and omit the times. end_day (YYYY-MM-DD, on or ' +
+  'after date) makes it span several days. timezone is an IANA name; without one the times are ' +
+  "read in the connection owner's zone. repeat defaults to none; daily/weekly/monthly/yearly also " +
+  'needs repeat_interval (2 with weekly = every 2 weeks). project_id puts it on a project instead ' +
+  'of the workspace; an id this key cannot see fails validation. invited_user_ids: a nonexistent ' +
+  'id 422s the WHOLE request, but a real user who is not a member of this workspace is silently ' +
+  'DROPPED, so take ids from workel_list_members and check invited_user_ids in the result. ' +
+  IDEMPOTENCY_NOTE + ' ' +
   UNTRUSTED_CONTENT_NOTE;
 
 interface CreateEventArgs {
   title: string;
   description?: string;
   date: string;
-  start_time: string;
-  end_time: string;
+  all_day?: boolean;
+  end_day?: string;
+  start_time?: string;
+  end_time?: string;
   reminder_at?: string;
   timezone?: string;
   reminder_minutes_before?: number;
@@ -139,9 +140,11 @@ export const workelCreateEvent: ToolFactory = (client) =>
     inputSchema: {
       title: z.string().min(1),
       description: z.string().optional(),
-      date: z.string().min(1),
-      start_time: z.string().min(1),
-      end_time: z.string().min(1),
+      date: isoDateSchema,
+      all_day: z.boolean().optional(),
+      end_day: isoDateSchema.optional(),
+      start_time: z.string().regex(CLOCK, 'must be HH:MM, 24-hour').optional(),
+      end_time: z.string().regex(CLOCK, 'must be HH:MM, 24-hour').optional(),
       reminder_at: z.string().optional(),
       timezone: z.string().optional(),
       reminder_minutes_before: z.number().int().optional(),
@@ -178,6 +181,19 @@ export const workelCreateEvent: ToolFactory = (client) =>
             'whenever repeat is anything other than "none". Supply repeat_interval, or set repeat to ' +
             '"none" to skip repetition.'
         );
+      }
+
+      // The server's own answers to these are "The start time field is
+      // required." and "The end date must be on or after the start date." —
+      // true, but they do not say that all_day is the way out.
+      if (input.all_day !== true && (input.start_time === undefined || input.end_time === undefined)) {
+        return rejection(
+          'A timed event needs both start_time and end_time (HH:MM, 24-hour). For an event with no ' +
+            'clock time, set all_day to true and leave both out.'
+        );
+      }
+      if (input.end_day !== undefined && input.end_day < input.date) {
+        return rejection('end_day must be on or after date.');
       }
 
       const wireBody = mapCreateEventToWire(input as unknown as CreateEventInput);

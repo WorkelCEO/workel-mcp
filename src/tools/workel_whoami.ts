@@ -16,11 +16,10 @@ import { defineTool, type ToolFactory } from './defineTool';
 import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult } from './conventions';
 
 const DESCRIPTION =
-  'Report the identity of the currently configured Workel API key: which workspace it belongs ' +
-  "to, the key's own name, the scopes it currently carries, and its remaining rate-limit budget " +
-  'for this minute (separate key, workspace, and write-request budgets). Call this first to confirm ' +
-  'the server is configured correctly and to see which of the other tools this key can actually use ' +
-  'before calling them. Takes no arguments. ' +
+  'Report which workspace this connection reaches, the name of its key, the scopes it holds, ' +
+  'whether it may write (key.write_access, false on a read-only plan), and the rate-limit budget ' +
+  'left this minute (key, workspace and write budgets). Call it first to see which other tools ' +
+  'will work. Takes no arguments. ' +
   UNTRUSTED_CONTENT_NOTE;
 
 export const workelWhoami: ToolFactory = (client) =>

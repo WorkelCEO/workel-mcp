@@ -312,6 +312,85 @@ describe('workel_create_event', () => {
     });
   });
 
+  describe('all-day and several-day events', () => {
+    it('sends all_day and end_day and no clock times for an all-day event over several days', async () => {
+      const fetchMock = jest
+        .fn()
+        .mockResolvedValue(itemResponse(201, wireEvent({ all_day: true, end_day: '2026-06-03', start_time: null, end_time: null })));
+      const descriptor = workelCreateEvent(makeClient(fetchMock));
+
+      const parsed = parseArgs(descriptor, { title: 'Offsite', date: '2026-06-01', all_day: true, end_day: '2026-06-03' });
+      const result = await descriptor.handler(parsed);
+      const returned = JSON.parse(result.content[0].text);
+
+      expect(requestedBody(fetchMock)).toEqual({ title: 'Offsite', date: '2026-06-01', all_day: true, end_day: '2026-06-03', repeat: 'none' });
+      expect(returned).toMatchObject({ all_day: true, date: '2026-06-01', end_day: '2026-06-03', start_time: null, end_time: null });
+    });
+
+    it('drops clock times given alongside all_day: true, so the body says what will be stored', async () => {
+      const fetchMock = jest.fn().mockResolvedValue(itemResponse(201, wireEvent({ all_day: true })));
+      const descriptor = workelCreateEvent(makeClient(fetchMock));
+
+      await descriptor.handler(parseArgs(descriptor, { ...REQUIRED_FIELDS, all_day: true }));
+
+      const body = requestedBody(fetchMock);
+      expect(body.all_day).toBe(true);
+      expect(body).not.toHaveProperty('start_time');
+      expect(body).not.toHaveProperty('end_time');
+    });
+
+    it.each([
+      ['no times at all', { title: 'Standup', date: '2026-06-01' }],
+      ['a start with no end', { title: 'Standup', date: '2026-06-01', start_time: '09:00' }],
+      ['all_day: false and no times', { title: 'Standup', date: '2026-06-01', all_day: false }],
+    ])('refuses a timed event with %s before sending anything, and names all_day as the way out', async (_label, raw) => {
+      const fetchMock = jest.fn();
+      const descriptor = workelCreateEvent(makeClient(fetchMock));
+
+      const result = await descriptor.handler(parseArgs(descriptor, raw));
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('all_day');
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('refuses an end_day before date without a request', async () => {
+      const fetchMock = jest.fn();
+      const descriptor = workelCreateEvent(makeClient(fetchMock));
+
+      const result = await descriptor.handler(parseArgs(descriptor, { ...REQUIRED_FIELDS, end_day: '2026-05-31' }));
+
+      expect(result.isError).toBe(true);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['date', '01/06/2026'],
+      ['end_day', 'tomorrow'],
+      ['start_time', '9am'],
+      ['end_time', '25:00'],
+    ])('rejects a malformed %s at the schema', (field, value) => {
+      const descriptor = workelCreateEvent(makeClient(jest.fn()));
+
+      const outcome = z.object(descriptor.inputSchema).safeParse({ ...REQUIRED_FIELDS, [field]: value });
+
+      expect(outcome.success).toBe(false);
+    });
+
+    it('returns who was invited when the API says, and null (not a guessed empty list) when it does not', async () => {
+      const withIds = workelCreateEvent(makeClient(jest.fn().mockResolvedValue(itemResponse(201, wireEvent({ invited_user_ids: ['u_2'] })))));
+      const without = workelCreateEvent(makeClient(jest.fn().mockResolvedValue(itemResponse(201, wireEvent()))));
+
+      const first = JSON.parse((await withIds.handler(parseArgs(withIds, REQUIRED_FIELDS))).content[0].text);
+      const second = JSON.parse((await without.handler(parseArgs(without, REQUIRED_FIELDS))).content[0].text);
+
+      expect(first.invited_user_ids).toEqual(['u_2']);
+      expect(second.invited_user_ids).toBeNull();
+      // An older API sends neither field: one day, timed.
+      expect(second).toMatchObject({ all_day: false, end_day: '2026-06-01' });
+    });
+  });
+
   it('description names the workel_list_members verification instruction and the invited-id asymmetry', () => {
     const descriptor = workelCreateEvent(makeClient(jest.fn()));
 
@@ -337,7 +416,7 @@ describe('workel_create_event', () => {
   });
 });
 
-describe('the full tool registry — read + write — is exactly the planned 17 tools', () => {
+describe('the full tool registry — read + write — is exactly the planned 19 tools', () => {
   const EXPECTED_NAMES = [
     'workel_whoami',
     'workel_list_projects',
@@ -356,13 +435,15 @@ describe('the full tool registry — read + write — is exactly the planned 17 
     'workel_create_event',
     'workel_upload_task_attachment',
     'workel_log_time',
+    'workel_create_project',
+    'workel_add_project_column',
   ];
 
-  it('has the exact 17 names, no more, no fewer', () => {
+  it('has the exact 19 names, no more, no fewer', () => {
     const client = makeClient(jest.fn());
     const allNames = [...READ_TOOLS, ...WRITE_TOOLS].map((factory) => factory(client).name);
 
     expect(new Set(allNames)).toEqual(new Set(EXPECTED_NAMES));
-    expect(allNames).toHaveLength(17);
+    expect(allNames).toHaveLength(19);
   });
 });

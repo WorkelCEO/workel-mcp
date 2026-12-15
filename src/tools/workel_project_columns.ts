@@ -14,16 +14,14 @@ import type { WireCursorPage, WireProjectColumn } from '../api/types';
 import { mapProjectColumnFromWire } from '../api/mapping';
 import { listEnvelope } from '../output';
 import { defineTool, type ToolFactory } from './defineTool';
-import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema } from './conventions';
+import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema, PAGINATION_NOTE, NOT_FOUND_NOTE } from './conventions';
 
 const DESCRIPTION =
-  "List the board columns of a project. The order returned is not the board's display order — sort by each column's `order` field to reconstruct it. These columns are " +
-  'kanban lists, not tasks — a column such as "To Do" or "Done" holds tasks but is not one itself; ' +
-  'use workel_list_tasks with the returned column id (a task\'s `column_id`) to see the tasks inside ' +
-  'one. `is_done` marks a column whose tasks are treated as complete. A project id that is not ' +
-  "visible to this API key (archived, private, the inbox project, wrong workspace, or genuinely " +
-  'nonexistent) returns a not-found result either way. Paginated via an opaque `cursor`; a `null` ' +
-  'next_cursor means there are no more pages. ' +
+  "List a project's board columns. These columns are kanban lists, not tasks: a column such as " +
+  '"To Do" holds tasks; pass its id as column_id to workel_list_tasks to see them. Sort by `order` ' +
+  'for the board order (the list is not returned in it). is_done marks the column whose tasks ' +
+  'count as complete. ' +
+  NOT_FOUND_NOTE + ' ' + PAGINATION_NOTE + ' ' +
   UNTRUSTED_CONTENT_NOTE;
 
 export const workelListProjectColumns: ToolFactory = (client) =>

@@ -22,17 +22,12 @@ import type { WireCursorPage, WireTaskComment } from '../api/types';
 import { mapTaskCommentFromWire } from '../api/mapping';
 import { listEnvelope, truncateText } from '../output';
 import { defineTool, type ToolFactory } from './defineTool';
-import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema } from './conventions';
+import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema, PAGINATION_NOTE, NOT_FOUND_NOTE } from './conventions';
 
 const DESCRIPTION =
-  'List every comment on a task — top-level comments and replies together, with no threading '
-  + 'filter available. The order returned is NOT chronological: sort by each comment\'s '
-  + '`created_at` to find the newest — the last item on a page is not the latest comment. '
-  + 'A task id that is not visible to this API key (its project is archived, private, the inbox '
-  + 'project, or in a different workspace, or the id is genuinely nonexistent) returns a '
-  + 'not-found result either way. There is no tool to fetch a single comment on its own — this '
-  + "list is the only way to read a comment's body through this API. Paginated via an opaque "
-  + '`cursor`; a `null` next_cursor means there are no more pages. '
+  'List every comment on a task, replies included (no threading filter). The order is NOT '
+  + "chronological: sort by created_at to find the newest. This is the only way to read a comment. "
+  + NOT_FOUND_NOTE + ' ' + PAGINATION_NOTE + ' '
   + UNTRUSTED_CONTENT_NOTE;
 
 export const workelListTaskComments: ToolFactory = (client) =>

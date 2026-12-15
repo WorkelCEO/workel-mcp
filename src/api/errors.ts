@@ -3,6 +3,12 @@
  * on. Pure and network-free — it only inspects the `status`/`body` a caller
  * already received; it never makes a request.
  *
+ * The one other wire value this module reports is `error.param` — the name of
+ * the request field the server rejected — and only after it has been reduced
+ * to the safe token charset (`sanitizeUntrustedToken`), so it can name a field
+ * but never carry prose. Without it a model was told "a field failed
+ * validation" with no way to know which (MCP audit 2026-12-14).
+ *
  * Matches on `error.code` ONLY, never on `error.message`. The upstream
  * `message` is documented as "not intended for stable string matching —
  * match on `code`" (OpenAPI spec, ErrorEnvelope.code description) and is
@@ -121,6 +127,14 @@ export const API_ERROR_CODES = [
   { code: 'workspace_rate_limited', status: 429, type: 'rate_limit_error' }, // app/Providers/RouteServiceProvider.php:185-190
   { code: 'write_rate_limited', status: 429, type: 'rate_limit_error' }, // app/Providers/RouteServiceProvider.php:206-214
   { code: 'anonymous_rate_limited', status: 429, type: 'rate_limit_error' }, // app/Providers/RouteServiceProvider.php:236-243
+
+  // Added 2026-12-14 from a fresh grep of every ErrorEnvelope::make() call site.
+  { code: 'column_required', status: 422, type: 'invalid_request_error' }, // TasksController.php (update: card_id cleared)
+  { code: 'invalid_column', status: 422, type: 'invalid_request_error' }, // TasksController.php (update: card_id not visible)
+  { code: 'project_limit_reached', status: 403, type: 'permission_error' }, // ProjectsController.php (store)
+  { code: 'subscription_required', status: 403, type: 'permission_error' }, // Concerns/RefusesLockedWorkspaces.php
+  { code: 'storage_quota_exceeded', status: 403, type: 'permission_error' }, // TaskAttachmentsController.php
+  { code: 'upload_failed', status: 500, type: 'api_error' }, // TaskAttachmentsController.php
 ] as const;
 
 export type KnownApiErrorCode = (typeof API_ERROR_CODES)[number]['code'];
@@ -230,6 +244,30 @@ const ERROR_CODE_MESSAGES: Record<KnownApiErrorCode, string> = {
     'Too many requests have been made from this network address without a valid API key being ' +
     "recognized. If a key is configured, verify it; if it's valid, this is transient and it's " +
     'reasonable to wait and retry with backoff.',
+  column_required:
+    'A task must always sit in a column, so its column cannot be cleared. To move the task, pass the id ' +
+    'of another column (workel_list_project_columns lists them); to leave it where it is, omit the field.',
+
+  invalid_column:
+    'That column id does not exist in a project this connection can see. Call workel_list_project_columns ' +
+    'for the project to get a valid column id, then retry.',
+
+  project_limit_reached:
+    "This workspace has reached the number of projects its plan includes, so a new project was refused. " +
+    'This will not succeed by retrying: tell the user they need to archive a project or upgrade the plan.',
+
+  subscription_required:
+    "This workspace cannot add anything new right now: its trial has ended, or it has more people or " +
+    'projects than its plan includes. This will not succeed by retrying. Tell the user that someone needs ' +
+    'to subscribe, or bring the workspace back within its plan, in Workel Settings → Billing. Reading still works.',
+
+  storage_quota_exceeded:
+    "This workspace's file storage is full, so the upload was refused. This will not succeed by retrying: " +
+    'tell the user to free up space or add storage before uploading again.',
+
+  upload_failed:
+    'The server could not store the file. This is a server-side problem, not a problem with the request — ' +
+    'retrying once shortly is reasonable.',
 };
 
 /** True for status codes worth an automatic retry (rate limits, server errors) — false for everything else. */
@@ -245,6 +283,8 @@ function withRequestIdSuffix(message: string, requestId: string | null): string 
 interface ExtractedEnvelopeError {
   code: string;
   requestId: string | null;
+  /** The request field the server blamed, exactly as sent on the wire — untrusted until sanitized. */
+  param: string | null;
 }
 
 /**
@@ -272,7 +312,9 @@ function extractEnvelopeError(body: unknown): ExtractedEnvelopeError | null {
     ? errorObj.request_id
     : null;
 
-  return { code, requestId };
+  const param = typeof errorObj.param === 'string' && errorObj.param.length > 0 ? errorObj.param : null;
+
+  return { code, requestId, param };
 }
 
 /** Sentinel `code` this module reports when the body wasn't the error envelope at all. */
@@ -287,8 +329,37 @@ export interface MappedApiError {
   terminal: boolean;
   /** The request id to hand back to a human for support, sanitized. `null` when none was available anywhere. */
   requestId: string | null;
+  /**
+   * The request field the server blamed (`error.param`), reduced to the same
+   * safe token charset as an unrecognized `code`. `null` when the server named
+   * none. Unlike `error.message` it is a field NAME from the API's own
+   * validation rules, and after sanitizing it cannot carry prose.
+   */
+  param: string | null;
   /** Model-actionable text. Never contains upstream `error.message` or any other unsanitized wire content. */
   message: string;
+}
+
+/** The wire names a few fields differently from the tools; say both so the model can find the argument. */
+const WIRE_FIELD_TOOL_NAMES: Record<string, string> = {
+  title_text: 'title',
+  end_date: 'due_date',
+  end_time: 'due_time',
+  user_ids: 'assignee_ids',
+  card_id: 'column_id',
+  invited_user_ids: 'invited_ids',
+};
+
+function withFieldSuffix(message: string, param: string | null): string {
+  if (param === null) return message;
+  const toolName = WIRE_FIELD_TOOL_NAMES[param.split('.')[0]];
+  const alias = toolName !== undefined ? ` (the \`${toolName}\` argument)` : '';
+  return `${message} The field the server rejected: \`${param}\`${alias}.`;
+}
+
+function withRetryAfterSuffix(message: string, status: number, retryAfterSeconds: number | null | undefined): string {
+  if (status !== 429 || typeof retryAfterSeconds !== 'number' || !Number.isFinite(retryAfterSeconds)) return message;
+  return `${message} The server asks to wait about ${Math.max(1, Math.ceil(retryAfterSeconds))} seconds first.`;
 }
 
 /**
@@ -308,13 +379,15 @@ export interface MappedApiError {
 export function mapApiError(
   status: number,
   body: unknown,
-  requestId?: string | null
+  requestId?: string | null,
+  retryAfterSeconds?: number | null
 ): MappedApiError {
   const envelope = extractEnvelopeError(body);
   const suppliedRequestId = typeof requestId === 'string' && requestId.length > 0 ? requestId : null;
   const rawRequestId = suppliedRequestId ?? envelope?.requestId ?? null;
   const sanitizedRequestId = sanitizeUntrustedToken(rawRequestId);
   const terminal = !isTransientStatus(status);
+  const param = sanitizeUntrustedToken(envelope?.param ?? null);
 
   if (envelope) {
     const known = ERROR_CODE_MESSAGES[envelope.code as KnownApiErrorCode] as string | undefined;
@@ -325,7 +398,11 @@ export function mapApiError(
         status,
         terminal,
         requestId: sanitizedRequestId,
-        message: withRequestIdSuffix(known, sanitizedRequestId),
+        param,
+        message: withRequestIdSuffix(
+          withRetryAfterSuffix(withFieldSuffix(known, param), status, retryAfterSeconds),
+          sanitizedRequestId
+        ),
       };
     }
 
@@ -340,7 +417,8 @@ export function mapApiError(
       status,
       terminal,
       requestId: sanitizedRequestId,
-      message: withRequestIdSuffix(message, sanitizedRequestId),
+      param,
+      message: withRequestIdSuffix(withFieldSuffix(message, param), sanitizedRequestId),
     };
   }
 
@@ -357,6 +435,7 @@ export function mapApiError(
     status,
     terminal,
     requestId: sanitizedRequestId,
+    param: null,
     message: withRequestIdSuffix(message, sanitizedRequestId),
   };
 }
