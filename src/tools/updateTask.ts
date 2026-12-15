@@ -74,20 +74,15 @@ const SCOPE = 'write:tasks';
 const PRIORITY_VALUES = ['low', 'medium', 'high', 'urgent', 'none'] as const;
 
 const DESCRIPTION =
-  'Update fields on an existing task by id, including MOVING it to a different column (column_id) ' +
-  'and REASSIGNING it (assignee_ids). Every field is optional: an OMITTED field is left ' +
-  'unchanged; a field EXPLICITLY set to null clears it (e.g. due_date: null clears the due date, ' +
-  'which also clears due_time if it was set — a time cannot outlive its day). column_id moves the ' +
-  'task to that column, which may belong to a DIFFERENT project — the task lands at the end of the ' +
-  'destination column; get valid ids from workel_list_project_columns. assignee_ids REPLACES the ' +
-  'assignee set rather than adding to it, so pass the complete list you want (send [] to clear all ' +
-  'assignees, or omit the field to leave assignees alone) — read the current set from ' +
-  'workel_get_task first if you mean to add someone. A cover image and attachments are readable ' +
-  'via workel_get_task but cannot be set here: both are file uploads, not values. IMPORTANT: a write:tasks API key ' +
-  'can update ANY task in ANY project visible to its workspace, regardless of whether the key\'s ' +
-  "creator is actually a member of that specific project — this endpoint performs no per-project " +
-  'permission check the way task CREATION does. Treat this tool as workspace-wide for existing ' +
-  'tasks, not scoped to projects the key\'s creator personally belongs to. ' +
+  'Update a task by id, including MOVING it to a different column (column_id) and REASSIGNING it ' +
+  '(assignee_ids). An omitted field is left unchanged; a field set to null is cleared (clearing ' +
+  'due_date also clears due_time). column_id may be a column of ANOTHER project; the task lands at ' +
+  'the end of it. assignee_ids REPLACES the assignee set: send the complete list ([] clears it), ' +
+  'reading the current one from workel_get_task first to add someone. A cover image and ' +
+  'attachments are readable via workel_get_task but cannot be set here. IMPORTANT: a write:tasks ' +
+  'key can update ANY task in ANY project visible to its workspace, regardless of whether the ' +
+  "key's creator is actually a member of that specific project: there is no per-project " +
+  'permission check on updates, unlike on creation. ' +
   UNTRUSTED_CONTENT_NOTE;
 
 interface UpdateTaskArgs {

@@ -140,6 +140,26 @@ describe('workel_list_tasks', () => {
     expect(parsed.items[0].column_id).toBe('c_1');
   });
 
+  it.each(['yesterday', '31/01/2026', '2026-1-5', 'last week', ''])(
+    'rejects updated_since %p at the schema — the API would ignore it and return every task',
+    (value) => {
+      const descriptor = workelListTasks(makeClient(jest.fn()));
+
+      const outcome = z.object(descriptor.inputSchema).safeParse({ updated_since: value });
+
+      expect(outcome.success).toBe(false);
+    }
+  );
+
+  it.each(['2026-01-31', '2026-01-31T09:00:00Z', '2026-01-31T09:00:00+01:00', '2026-01-31T09:00:00.123Z', '2026-01-31 09:00'])(
+    'accepts updated_since %p',
+    (value) => {
+      const descriptor = workelListTasks(makeClient(jest.fn()));
+
+      expect(z.object(descriptor.inputSchema).safeParse({ updated_since: value }).success).toBe(true);
+    }
+  );
+
   it('description names the exact filter semantics: due_before/due_after exclusive, updated_since inclusive, no text search', () => {
     const descriptor = workelListTasks(makeClient(jest.fn()));
 

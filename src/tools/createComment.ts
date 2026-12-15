@@ -52,21 +52,14 @@ import { z } from 'zod';
 import type { WireItem, WireTaskComment } from '../api/types';
 import { mapCreateCommentToWire, mapTaskCommentFromWire } from '../api/mapping';
 import { defineTool, type ToolFactory } from './defineTool';
-import { UNTRUSTED_CONTENT_NOTE, jsonToolResult } from './conventions';
+import { UNTRUSTED_CONTENT_NOTE, jsonToolResult, NOT_FOUND_NOTE, IDEMPOTENCY_NOTE } from './conventions';
 
 const SCOPE = 'write:comments';
 
 const DESCRIPTION =
-  'Add a comment to a task by task id. Comments are plain text — no @-mention syntax is parsed out ' +
-  'of body in v1, and there is no way to notify/mention a specific user through this tool: the server ' +
-  'REJECTS the whole request (422) if a mention-style field is submitted at all, so this tool does not ' +
-  'accept one and never sends one. A task id that is not visible to this API key (its project is ' +
-  'archived, private, the inbox project, or in a different workspace, or the id is genuinely ' +
-  'nonexistent) returns a not-found result either way — this tool cannot distinguish those cases and ' +
-  "does not try. An optional idempotency_key, reused across a retry of the exact same call (e.g. when " +
-  'unsure whether a previous call actually posted a comment), returns the ORIGINAL comment instead of ' +
-  "creating a second one — the result's `replayed` field is true when that happened, false for a " +
-  'freshly created comment. ' +
+  'Add a plain-text comment to a task. Nobody can be @-mentioned or notified by name through this ' +
+  'tool: the server REJECTS the whole request if a mention field is sent, so there is none. ' +
+  NOT_FOUND_NOTE + ' ' + IDEMPOTENCY_NOTE + ' ' +
   UNTRUSTED_CONTENT_NOTE;
 
 interface CreateCommentArgs {

@@ -49,7 +49,7 @@ import { z } from 'zod';
 import type { WireItem, WireTaskAttachment } from '../api/types';
 import { mapTaskAttachmentFromWire } from '../api/mapping';
 import { defineTool, type ToolFactory } from './defineTool';
-import { UNTRUSTED_CONTENT_NOTE, jsonToolResult } from './conventions';
+import { UNTRUSTED_CONTENT_NOTE, jsonToolResult, NOT_FOUND_NOTE, IDEMPOTENCY_NOTE } from './conventions';
 
 const SCOPE = 'write:attachments';
 
@@ -61,19 +61,14 @@ const SCOPE = 'write:attachments';
 const MAX_CONTENT_CHARS = 1_000_000;
 
 const DESCRIPTION =
-  'Attach a file to a task by task id, by passing the file CONTENT as text (markdown, CSV, JSON, ' +
-  'plain text, code). There is no path or filesystem argument — the content travels in this call, so ' +
-  'this is for files you can write out here, not for files on disk elsewhere. For binary (a small ' +
-  'image or PDF) set encoding to base64; prefer the Workel web app for anything large. filename ' +
-  'sets the attachment name and its extension decides how Workel displays it, so include one ' +
-  '(e.g. notes.md). Uploads count against the workspace storage plan and some file types are ' +
-  'refused for security (anything that renders as a page or script: .html, .svg, .js, .php and ' +
-  'similar) — both surface as a clear error. A task id this key cannot see (different workspace, or ' +
-  'an archived, private, or inbox project) and a nonexistent id both return not-found; this tool ' +
-  'cannot tell those apart. An optional idempotency_key, reused across a retry of the exact same ' +
-  'file, returns the ORIGINAL attachment instead of storing a second copy — `replayed` is true when ' +
-  'that happened. Reusing the same key with a DIFFERENT file is rejected rather than silently ' +
-  'replaying the first one. ' +
+  'Attach a file to a task by passing its CONTENT in this call (markdown, CSV, JSON, text, code); ' +
+  'there is no path argument, so it cannot read a file from disk. For a small binary (image, PDF) ' +
+  'set encoding to base64; use the Workel app for anything large. filename names the attachment ' +
+  'and its extension decides how it is shown (e.g. notes.md). Uploads count against workspace ' +
+  'storage, and types that can run as a page or script (.html, .svg, .js, .php and similar) are ' +
+  'refused. ' +
+  NOT_FOUND_NOTE + ' ' + IDEMPOTENCY_NOTE + ' ' +
+  'The same idempotency_key with a DIFFERENT file is refused. ' +
   UNTRUSTED_CONTENT_NOTE;
 
 interface UploadAttachmentArgs {

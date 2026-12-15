@@ -104,6 +104,39 @@ describe('workel_list_events', () => {
     expect(parsed.items[0].repeat).toBe('daily');
   });
 
+  it.each([
+    ['from', 'next monday'],
+    ['to', '06/30/2026'],
+  ])('rejects a %s that is not a date at the schema', (field, value) => {
+    const descriptor = workelListEvents(makeClient(jest.fn()));
+
+    expect(z.object(descriptor.inputSchema).safeParse({ [field]: value }).success).toBe(false);
+  });
+
+  it('maps the days an event covers, whether it is all day, and who is invited', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: 'e_1', title: 'Offsite', description: null, date: '2026-06-01', end_day: '2026-06-03', all_day: true,
+              start_time: null, end_time: null, location: null, project_id: null, workspace_id: 'ws_1', color: null,
+              repeat: 'none', invited_user_ids: ['u_2', 'u_3'], created_at: null, updated_at: null,
+            },
+          ],
+          meta: { next_cursor: null },
+        }),
+        { status: 200 }
+      )
+    );
+    const descriptor = workelListEvents(makeClient(fetchMock));
+
+    const result = await descriptor.handler(z.object(descriptor.inputSchema).parse({}));
+    const [event] = JSON.parse(result.content[0].text).items;
+
+    expect(event).toMatchObject({ date: '2026-06-01', end_day: '2026-06-03', all_day: true, invited_user_ids: ['u_2', 'u_3'] });
+  });
+
   it('description states the window semantics: from/to inclusive, 400-day maximum', () => {
     const descriptor = workelListEvents(makeClient(jest.fn()));
 

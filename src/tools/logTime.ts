@@ -28,19 +28,17 @@ import { z } from 'zod';
 import type { WireCreateTimeEntry, WireItem, WireTimeEntry } from '../api/types';
 import { mapTimeEntryFromWire } from '../api/mapping';
 import { defineTool, type ToolFactory } from './defineTool';
-import { UNTRUSTED_CONTENT_NOTE, jsonToolResult } from './conventions';
+import { UNTRUSTED_CONTENT_NOTE, jsonToolResult, IDEMPOTENCY_NOTE } from './conventions';
 
 const SCOPE = 'write:time';
 
 const DESCRIPTION =
-  'Log time already spent on a task, as the person who owns this API key — e.g. "45 minutes on the ' +
-  'client report". duration_minutes is required (the server allows up to 24 hours per entry). ' +
-  'started_at (ISO 8601) is optional and defaults to now minus the duration, so the time ends now; ' +
-  "time that would end in the future is refused. note is optional free text; billable defaults to " +
-  'false. There is no way to start or stop a live timer through this tool. A task that is not ' +
-  'visible to this API key returns a validation error on task_id. An optional idempotency_key, ' +
-  'reused across a retry of the exact same call, returns the ORIGINAL entry instead of logging the ' +
-  "time twice — the result's `replayed` field is true when that happened. " +
+  'Log time already spent on a task, as the person who owns this connection (e.g. 45 minutes on ' +
+  'the client report). duration_minutes is required (up to 24 hours per entry). started_at ' +
+  '(ISO 8601) defaults to now minus the duration, so the time ends now; time ending in the future ' +
+  'is refused. note is free text; billable defaults to false. It cannot start or stop a live ' +
+  'timer. A task this key cannot see fails validation on task_id. ' +
+  IDEMPOTENCY_NOTE + ' ' +
   UNTRUSTED_CONTENT_NOTE;
 
 interface LogTimeArgs {

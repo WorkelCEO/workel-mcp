@@ -138,17 +138,39 @@ describe('429 retry: at most once, only with a usable Retry-After', () => {
     expect(sleepMock).not.toHaveBeenCalled();
   });
 
-  it('clamps a Retry-After above 60 seconds down to 60', async () => {
+  it('does not sleep through a long Retry-After: it reports the wait instead of hanging the tool call', async () => {
     const fetchMock = jest
       .fn()
-      .mockResolvedValueOnce(jsonResponse(429, errorEnvelope('key_rate_limited'), { 'Retry-After': '999' }))
+      .mockResolvedValueOnce(jsonResponse(429, errorEnvelope('key_rate_limited'), { 'Retry-After': '45' }))
       .mockResolvedValueOnce(jsonResponse(200, { ok: true }));
     const sleepMock = jest.fn().mockResolvedValue(undefined);
     const client = makeClient(fetchMock, sleepMock);
 
-    await client.get('/tasks');
+    await expect(client.get('/tasks')).rejects.toMatchObject({
+      code: 'key_rate_limited',
+      status: 429,
+      message: expect.stringContaining('wait about 45 seconds'),
+    });
 
-    expect(sleepMock).toHaveBeenCalledWith(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sleepMock).not.toHaveBeenCalled();
+  });
+
+  it('still waits out a Retry-After at the limit, and never one second past it', async () => {
+    const atLimit = jest
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(429, errorEnvelope('key_rate_limited'), { 'Retry-After': '10' }))
+      .mockResolvedValueOnce(jsonResponse(200, { ok: true }));
+    const sleepAtLimit = jest.fn().mockResolvedValue(undefined);
+    await makeClient(atLimit, sleepAtLimit).get('/tasks');
+    expect(sleepAtLimit).toHaveBeenCalledWith(10_000);
+
+    const pastLimit = jest
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(429, errorEnvelope('key_rate_limited'), { 'Retry-After': '11' }));
+    const sleepPastLimit = jest.fn();
+    await expect(makeClient(pastLimit, sleepPastLimit).get('/tasks')).rejects.toMatchObject({ status: 429 });
+    expect(sleepPastLimit).not.toHaveBeenCalled();
   });
 
   it('never sleeps on a plain 200', async () => {

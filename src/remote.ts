@@ -1,74 +1,56 @@
 /**
- * The stateless Streamable HTTP entry — the v2 remote transport
- * (docs/MCP_SERVER_PLAN.md §"Phase 5 — v2 remote (bearer)"). This is
- * Phase 5 as CODE ONLY: nothing here is deployed, wired into CI, or given a
- * hostname. Its job is to prove `buildServer()` (`./server.ts`) is really
- * transport-independent — this module never edits it, only imports it — and
- * to make the remote-specific risks the stdio transport never had to face
- * concrete and testable: a curl-style `wk_`-only bearer check, a bare
- * `WWW-Authenticate: Bearer` challenge with none of the OAuth metadata that
- * is known to make some MCP clients silently ignore a static header, Origin
- * validation, and a front throttle keyed on a HASH of the bearer rather
- * than the caller's IP — per-IP is worthless here, since claude.ai and the
- * OpenAI Agents SDK both call out from shared provider egress ranges, so
- * every real tenant would collide in one IP-keyed bucket while a hashed-key
- * bucket keeps them apart without ever storing the raw key.
+ * The stateless Streamable HTTP entry: the hosted server behind
+ * `mcp.workel.com` (through `./worker.ts` on Cloudflare Workers) and the same
+ * pipeline as a plain Node server (`startRemote`). It never edits
+ * `buildServer()` (`./server.ts`), only imports it.
  *
- * Every request pipeline step below runs in a FIXED order and each step is
- * an unconditional early return — that order IS the security property, not
- * an implementation detail:
+ * Every step below runs in a FIXED order and each is an unconditional early
+ * return. That order IS the security property:
  *
- *   1. method      — only POST is ever handled; everything else is 405,
- *                    except GET /health and, in OAuth mode, the OAuth
- *                    discovery documents (see `wellKnownUpstream`), which are
- *                    public and credential-free.
- *   2. Origin      — a PRESENT, disallowed Origin is 403. An ABSENT Origin
- *                    is allowed: server-to-server connectors (the only
- *                    caller this endpoint is designed for) send none, and
- *                    refusing them would break the one caller that matters.
- *   3. auth        — no `Authorization` header, or a bearer not shaped like
- *                    `wk_...`, is 401 with a BARE `WWW-Authenticate: Bearer`
- *                    challenge — no `realm`, no `resource_metadata`, no
- *                    parameters at all — and, critically, NO upstream fetch
- *                    happens for either failure. A `wk_`-shaped bearer that
- *                    turns out to be wrong is not this module's problem to
- *                    diagnose: it goes to dispatch and comes back as
- *                    whatever the real Workel API says.
- *   4. throttle     — a fixed window per SHA-256(bearer), sized (see
- *                     `REQUESTS_ALLOWED_PER_WINDOW` below) to match the
- *                     Public API v1's own per-key write ceiling
- *                     (`RouteServiceProvider.php`), so this front door is
- *                     never the tighter one. Exceeding it is a 429
- *                     response carrying `Retry-After`.
- *   5. dispatch     — if the Public API answers any call with 401 (an
- *                     expired or revoked token), the whole response becomes
- *                     an HTTP 401 with the same challenge as step 3, so the
- *                     client refreshes or re-authorizes instead of failing
- *                     every tool call. Otherwise: a brand-new `WorkelApiClient` bound to THIS request's
- *                     bearer, a brand-new `buildServer()` result, and a
- *                     brand-new stateless transport, connected and handed
- *                     the request. Nothing from one request — client,
- *                     server, transport, or key — is ever reused by the
- *                     next one; see `dispatch()` below.
+ *   1. method      — GET /health and, in OAuth mode, the OAuth discovery
+ *                    documents are public and credential-free. Anything else
+ *                    that is not a POST is 405.
+ *   2. Origin      — a PRESENT, disallowed Origin is 403. An ABSENT Origin is
+ *                    allowed: server-to-server connectors send none.
+ *   3. bearer      — no `Authorization` bearer (or, outside OAuth mode, one
+ *                    not shaped like `wk_...`) is 401 with the challenge, and
+ *                    nothing upstream is called.
+ *   4. throttle    — a fixed window per SHA-256(bearer), sized to the Public
+ *                    API's own per-key ceiling so this door is never the
+ *                    tighter one.
+ *   5. size        — a declared `Content-Length` over the cap is 413 before a
+ *                    byte of the body is read.
+ *   6. verify      — the bearer is checked against the Public API (`GET /me`)
+ *                    BEFORE the body is read or the MCP SDK sees anything.
+ *                    The answer is cached for a short time per bearer digest,
+ *                    so this costs one upstream call per token per minute, not
+ *                    one per request. A token the API rejects is 401 here: the
+ *                    client refreshes or re-authorizes straight away, and a
+ *                    made-up token can no longer list tools, exercise request
+ *                    parsing, or make this server buffer a body. Tokens the
+ *                    API rejected are remembered briefly too, and an address
+ *                    that keeps presenting bad ones is refused for a while
+ *                    (see `checkFailedLookups`).
+ *   7. dispatch    — a brand-new `WorkelApiClient` bound to THIS request's
+ *                    bearer, a brand-new `buildServer()` result, and a
+ *                    brand-new stateless transport. Nothing from one request
+ *                    is reused by the next. Tools are offered from what
+ *                    `/me` reported: the key's real scopes, and no write
+ *                    tools when the workspace's plan makes the connection
+ *                    read-only. If the API still answers a call with 401 (a
+ *                    token revoked since it was verified), the whole response
+ *                    becomes an HTTP 401 with the challenge.
  *
- * No per-request `/me` scope probe (a deliberate scope decision, not an
- * oversight — see the docblock on `computeCaps()` below for why, and the
- * final report's `decisions_outside_brief` for the tradeoff it accepts).
- *
- * Env reads: the ONLY function in this file that ever reads an environment
- * variable is `startRemote()`, and the ONLY way it does so is through
- * `config.ts`'s existing exported `loadConfig()` — see the docblock on
- * `startRemote()` for the one real friction point that decision creates
- * (`loadConfig` requires `WORKEL_API_KEY`, which this transport has no use
- * for) and why it is accepted rather than worked around by touching
- * `config.ts`, which is out of scope for this module.
+ * Env reads: the ONLY function in this file that reads an environment variable
+ * is `startRemote()`, through `config.ts`'s `loadConfig()`.
  */
 
 import * as http from 'node:http';
 import { createHash } from 'node:crypto';
 import { loadConfig } from './config';
-import { createWorkelApiClient, type FetchLike, type WorkelApiClient } from './api/client';
-import { defaultSleep, probeMe } from './boot';
+import { createWorkelApiClient, WorkelApiError, type FetchLike, type WorkelApiClient } from './api/client';
+import { NO_ENVELOPE_CODE } from './api/errors';
+import { defaultSleep, probeMe, type MeResponse } from './boot';
 import { redactDeep } from './api/redact';
 import { buildServer, type ServerCaps } from './server';
 import { READ_TOOLS } from './tools';
@@ -157,6 +139,21 @@ export interface RemoteHandlerDeps {
    *      validated upstream by the Public API, which is the real boundary.
    */
   protectedResourceMetadataUrl?: string;
+  /**
+   * The request header that carries the caller's network address, set ONLY
+   * where a trusted proxy writes it (`cf-connecting-ip` on Workers, where
+   * Cloudflare overwrites whatever the caller sent). Absent, nothing here is
+   * keyed on an address. It is used for one thing: refusing an address that
+   * keeps presenting tokens the API rejects (`checkFailedLookups`).
+   */
+  clientIpHeader?: string;
+  /**
+   * A secret shared with the Public API. When set (and the caller's address
+   * is known), each upstream call names that address, so the API's bad-token
+   * rate limit is per caller instead of shared by everyone this server relays
+   * for. Never logged; the API ignores the address without the right secret.
+   */
+  edgeSecret?: string;
 }
 
 export type RemoteRequestHandler = (req: RemoteRequest, res: RemoteResponse) => Promise<void>;
@@ -222,6 +219,83 @@ function checkThrottle(hash: string, now: number): { allowed: true } | { allowed
 
   existing.count += 1;
   return { allowed: true };
+}
+
+/** How long a `/me` answer is trusted before the bearer is checked again. Short, so a revoked token or a narrowed scope is noticed within a minute (a tool call that 401s drops the entry at once). */
+const VERIFIED_TTL_MS = 60_000;
+/** How long a token the API rejected is refused without asking again. */
+const REJECTED_TTL_MS = 30_000;
+/** Bad tokens one address may present per window before its unknown tokens are refused unchecked. Exported for the tests. */
+export const FAILED_LOOKUPS_ALLOWED_PER_WINDOW = 20;
+/** Discovery documents change with a deploy, not per request: one upstream fetch per isolate per this long. */
+const WELL_KNOWN_TTL_MS = 5 * 60_000;
+/** Ceiling on each in-memory map below; the oldest entries go first. */
+const MAX_CACHE_ENTRIES = 5_000;
+
+/** What `/me` said about a bearer, or `restricted` for one the API knows but refuses (a 403): authentic, so the request proceeds and the tool call reports the real reason. */
+interface VerifiedIdentity {
+  expiresAt: number;
+  /** `null` = unknown (restricted): offer every tool and let the API answer. */
+  scopes: string[] | null;
+  writeAccess: boolean;
+  displayName?: string;
+}
+
+// All keyed on the FULL SHA-256 of the bearer, never a truncation: a collision
+// here would hand one token another token's verified status. Module-local for
+// the same reason as `throttleState`; per isolate on Workers.
+const verifiedTokens = new Map<string, VerifiedIdentity>();
+const rejectedTokens = new Map<string, number>();
+const failedLookups = new Map<string, ThrottleEntry>();
+const wellKnownCache = new Map<string, { expiresAt: number; body: string; cacheControl: string }>();
+
+/** Test hook: every test starts from a cold process. Not called by any runtime code. */
+export function resetRemoteStateForTests(): void {
+  throttleState.clear();
+  verifiedTokens.clear();
+  rejectedTokens.clear();
+  failedLookups.clear();
+  wellKnownCache.clear();
+}
+
+function digestBearer(bearer: string): string {
+  return createHash('sha256').update(bearer).digest('hex');
+}
+
+/** Insert, evicting the oldest entries once the map is full (a Map iterates in insertion order). */
+function boundedSet<V>(map: Map<string, V>, key: string, value: V): void {
+  map.delete(key);
+  map.set(key, value);
+  while (map.size > MAX_CACHE_ENTRIES) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
+/**
+ * An address that keeps presenting tokens the API rejects stops getting them
+ * checked: each check is a real upstream call, and the API counts bad tokens
+ * per calling address, which for this server is a shared one. Only FAILED
+ * lookups count, so the many valid tokens that arrive from one provider
+ * address (every claude.ai user does) never trip it.
+ */
+function checkFailedLookups(ip: string | undefined, now: number): { allowed: true } | { allowed: false; retryAfterSeconds: number } {
+  if (ip === undefined) return { allowed: true };
+  const entry = failedLookups.get(ip);
+  if (entry === undefined || now - entry.windowStart >= THROTTLE_WINDOW_MS) return { allowed: true };
+  if (entry.count < FAILED_LOOKUPS_ALLOWED_PER_WINDOW) return { allowed: true };
+  return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((entry.windowStart + THROTTLE_WINDOW_MS - now) / 1000)) };
+}
+
+function recordFailedLookup(ip: string | undefined, now: number): void {
+  if (ip === undefined) return;
+  const entry = failedLookups.get(ip);
+  if (entry === undefined || now - entry.windowStart >= THROTTLE_WINDOW_MS) {
+    boundedSet(failedLookups, ip, { count: 1, windowStart: now });
+    return;
+  }
+  entry.count += 1;
 }
 
 function normalizeHeaderValue(value: string | string[] | undefined): string | undefined {
@@ -304,31 +378,28 @@ async function readRawBody(req: RemoteRequest): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-/** `READ_TOOLS` (`./tools/index.ts`) unconditionally, `WRITE_TOOLS` (`./tools/registration.ts`) only when gate (b) is open — the exact same composition `boot.ts` would use if it wired writes in, expressed through the same exported `registeredWriteTools` gate rather than a second one. */
-function toolsForRequest(writesEnabled: boolean): ToolFactory[] {
-  return [...READ_TOOLS, ...registeredWriteTools(writesEnabled)];
+/**
+ * `READ_TOOLS` always; `WRITE_TOOLS` only when gate (b) is open (the operator
+ * flag, through the same `registeredWriteTools` gate `boot.ts` uses) AND the
+ * workspace's plan lets this connection write. On a read-only plan every write
+ * answers 403 `plan_read_only`, so offering the tools only invites calls that
+ * cannot succeed (MCP audit 2026-12-14).
+ */
+function toolsForRequest(writesEnabled: boolean, writeAccess: boolean): ToolFactory[] {
+  return [...READ_TOOLS, ...(writeAccess ? registeredWriteTools(writesEnabled) : [])];
 }
 
 /**
- * There is no per-request `GET /me` scope probe here, unlike `boot.ts`'s
- * startup probe. `boot.ts` can afford one because it runs exactly once per
- * process, for exactly one configured key. A stateless remote request
- * carries a DIFFERENT bearer on every call — probing `/me` before every
- * single tool invocation would double the upstream call count of this
- * server for no correctness gain the API itself doesn't already provide:
- * `buildServer`'s caps filter (gate (a) of D5) is UX ("don't offer a tool
- * the key can't use"), and the API's own per-request scope check is — and
- * remains — the real boundary regardless of what this function decides to
- * register. So `caps` here is deliberately the UNION of every scope any
- * INCLUDED tool declares (mirroring `boot.ts`'s own `skipStartupCheck`
- * branch, which makes the identical trade for the identical reason): every
- * tool this request is otherwise eligible for (by gate (b)) is offered, and
- * a key that doesn't actually hold a given tool's scope finds out from the
- * API's own 403 on the first real call, exactly as `boot.ts`'s doc already
- * says is the honest fallback. See the final report's
- * `decisions_outside_brief` for this tradeoff spelled out explicitly.
+ * The scopes tools are offered against. From `/me` when it answered, so a
+ * connection is shown only the tools its key can use. For a bearer the API
+ * knows but currently refuses (`scopes: null`), the UNION of every included
+ * tool's scope: everything is offered and the API's own answer on the call
+ * explains the refusal. Either way this is UX; the API's per-request scope
+ * check is the boundary.
  */
-function computeCaps(client: WorkelApiClient, tools: ToolFactory[]): ServerCaps {
+function computeCaps(identity: VerifiedIdentity, client: WorkelApiClient, tools: ToolFactory[]): ServerCaps {
+  if (identity.scopes !== null) return { scopes: identity.scopes };
+
   const scopes = new Set<string>();
   for (const factory of tools) {
     const descriptor = factory(client);
@@ -337,69 +408,137 @@ function computeCaps(client: WorkelApiClient, tools: ToolFactory[]): ServerCaps 
   return { scopes: Array.from(scopes) };
 }
 
-/**
- * True when the body is a JSON-RPC `initialize` call — the one message whose
- * response carries `serverInfo.name` to the client.
- *
- * Deliberately total: any parse failure, batch, or other method returns false
- * and the request proceeds unnamed. A malformed body is the transport's to
- * reject with a proper JSON-RPC error, not this function's to throw on.
- */
-function isInitialize(rawBody: Buffer): boolean {
-  try {
-    const parsed: unknown = JSON.parse(rawBody.toString('utf8'));
-    return (
-      typeof parsed === 'object' &&
-      parsed !== null &&
-      (parsed as { method?: unknown }).method === 'initialize'
-    );
-  } catch {
-    return false;
-  }
-}
-
 /** Longest workspace name we will put in `serverInfo.name`. */
 const MAX_DISPLAY_NAME_LENGTH = 40;
 
 /**
- * `workel — <workspace>`, or `undefined` if the workspace cannot be
- * determined.
- *
- * NEVER throws and never fails the request: the name is cosmetic, and a `/me`
- * that is slow, rate-limited or down must degrade to the plain server name
- * rather than break a session the caller is otherwise entitled to. A bearer
- * that is simply invalid also lands here, and the real 401 is produced by the
- * tool call that follows — this must not pre-empt it with a different error.
- *
- * The workspace name is USER-SUPPLIED, so it is sanitised before going into a
- * protocol field: control characters stripped (they can break framing or smuggle
- * escape sequences into a terminal client) and length capped.
+ * `workel — <workspace>`, or `undefined` when the workspace has no usable
+ * name. The name is USER-SUPPLIED, so it is sanitised before going into a
+ * protocol field: control characters stripped (they can break framing or
+ * smuggle escape sequences into a terminal client) and length capped.
  */
-async function resolveDisplayName(
-  client: WorkelApiClient,
+function displayNameFor(me: MeResponse): string | undefined {
+  const raw = me.workspace?.name;
+  if (typeof raw !== 'string') return undefined;
+
+  // eslint-disable-next-line no-control-regex
+  const cleaned = raw.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (cleaned === '') return undefined;
+
+  const label =
+    cleaned.length > MAX_DISPLAY_NAME_LENGTH ? `${cleaned.slice(0, MAX_DISPLAY_NAME_LENGTH - 1)}…` : cleaned;
+
+  return `workel — ${label}`;
+}
+
+/** The address of whoever called this server, when a trusted proxy reports it. */
+function clientIpOf(req: RemoteRequest, deps: RemoteHandlerDeps): string | undefined {
+  if (deps.clientIpHeader === undefined) return undefined;
+  const value = normalizeHeaderValue(req.headers[deps.clientIpHeader.toLowerCase()])?.trim();
+  // An address, never free text: it becomes a map key and an upstream header.
+  return value !== undefined && /^[0-9A-Fa-f:.]{2,45}$/.test(value) ? value : undefined;
+}
+
+/** Header names match `App\Support\ConnectorClientIp` in the Workel API. */
+function upstreamHeaders(clientIp: string | undefined, deps: RemoteHandlerDeps): Record<string, string> | undefined {
+  if (clientIp === undefined || deps.edgeSecret === undefined || deps.edgeSecret === '') return undefined;
+  return { 'X-Connector-Client-Ip': clientIp, 'X-Connector-Edge-Secret': deps.edgeSecret };
+}
+
+type Verification =
+  | { kind: 'ok'; identity: VerifiedIdentity }
+  | { kind: 'unauthorized' }
+  | { kind: 'limited'; retryAfterSeconds: number }
+  | { kind: 'unavailable' };
+
+/** A verified answer older than its TTL may still be used for this long when the API cannot be asked. */
+const STALE_IF_ERROR_MS = 10 * 60_000;
+/** Verification is a gate in front of every request, so it gets a tighter deadline than a tool call. */
+const VERIFY_TIMEOUT_MS = 10_000;
+
+/**
+ * Step 6 of the pipeline: is this bearer one the Public API accepts, and what
+ * may it do? One `GET /me`, remembered per bearer digest.
+ */
+async function verifyBearer(
+  bearer: string,
+  digest: string,
+  clientIp: string | undefined,
   deps: RemoteHandlerDeps
-): Promise<string | undefined> {
+): Promise<Verification> {
+  const now = deps.now();
+
+  const rejectedUntil = rejectedTokens.get(digest);
+  if (rejectedUntil !== undefined) {
+    if (rejectedUntil > now) return { kind: 'unauthorized' };
+    rejectedTokens.delete(digest);
+  }
+
+  const cached = verifiedTokens.get(digest);
+  if (cached !== undefined && cached.expiresAt > now) return { kind: 'ok', identity: cached };
+
+  const lookups = checkFailedLookups(clientIp, now);
+  if (!lookups.allowed) {
+    log(deps.logger, 'warn', 'remote.failed_lookups_limited', {});
+    return { kind: 'limited', retryAfterSeconds: lookups.retryAfterSeconds };
+  }
+
+  const client = createWorkelApiClient({
+    baseUrl: deps.baseUrl,
+    apiKey: bearer,
+    // Unbound on purpose: see `relayWellKnown`.
+    fetch: ((input, init) => (0, deps.fetch)(input, init)) as FetchLike,
+    sleep: defaultSleep,
+    timeoutMs: VERIFY_TIMEOUT_MS,
+    maxRetryWaitSeconds: 2,
+    extraHeaders: upstreamHeaders(clientIp, deps),
+  });
+
   try {
     const me = await probeMe(client);
-    const raw = me.workspace?.name;
-    if (typeof raw !== 'string') return undefined;
-
-    // eslint-disable-next-line no-control-regex
-    const cleaned = raw.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
-    if (cleaned === '') return undefined;
-
-    const label =
-      cleaned.length > MAX_DISPLAY_NAME_LENGTH
-        ? `${cleaned.slice(0, MAX_DISPLAY_NAME_LENGTH - 1)}…`
-        : cleaned;
-
-    return `workel — ${label}`;
+    const identity: VerifiedIdentity = {
+      expiresAt: now + VERIFIED_TTL_MS,
+      scopes: me.key.scopes,
+      // Absent on an API that predates the field: assume it may write, as before.
+      writeAccess: me.key.write_access !== false,
+      displayName: displayNameFor(me),
+    };
+    boundedSet(verifiedTokens, digest, identity);
+    return { kind: 'ok', identity };
   } catch (err) {
-    // Name only. Never the bearer, and never the upstream body.
-    log(deps.logger, 'info', 'remote.display_name_unavailable', {
-      reason: err instanceof Error ? err.name : 'unknown',
-    });
-    return undefined;
+    const status = err instanceof WorkelApiError ? err.status : 0;
+    const code = err instanceof WorkelApiError ? err.code : '';
+
+    if (status === 401) {
+      verifiedTokens.delete(digest);
+      boundedSet(rejectedTokens, digest, now + REJECTED_TTL_MS);
+      recordFailedLookup(clientIp, now);
+      return { kind: 'unauthorized' };
+    }
+
+    // The API recognised the bearer and refused the call for another reason
+    // (a plan rule, the key's own rate limit). It is authentic, so the request
+    // goes on and the tool call reports the reason. Only the API's own
+    // structured answer counts: a bare 403 or 429 from something in front of
+    // it (a firewall, a proxy) says nothing about this bearer, and must not
+    // let an unverified caller through to the tool list.
+    const fromTheApi = code !== '' && code !== NO_ENVELOPE_CODE;
+    if (fromTheApi && (status === 403 || (status === 429 && code !== 'anonymous_rate_limited'))) {
+      const identity: VerifiedIdentity = { expiresAt: now + 10_000, scopes: null, writeAccess: true };
+      boundedSet(verifiedTokens, digest, identity);
+      return { kind: 'ok', identity };
+    }
+
+    // The API could not be asked. A recent answer is better than refusing
+    // someone who was verified minutes ago.
+    if (cached !== undefined && cached.expiresAt + STALE_IF_ERROR_MS > now) {
+      log(deps.logger, 'warn', 'remote.verify_served_stale', { status });
+      return { kind: 'ok', identity: cached };
+    }
+
+    log(deps.logger, 'warn', 'remote.verify_failed', { status, reason: err instanceof Error ? err.name : 'unknown' });
+    if (status === 429) return { kind: 'limited', retryAfterSeconds: 30 };
+    return { kind: 'unavailable' };
   }
 }
 
@@ -474,6 +613,18 @@ async function relayWellKnown(
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': '*',
   };
+  // Served from memory for a few minutes. These documents are fetched by every
+  // connecting client, and the authorization server rate-limits them per
+  // calling address, which for this server is one shared address: uncached,
+  // a burst of connects (or one caller in a loop) made discovery fail with a
+  // 502 for everyone.
+  const now = deps.now();
+  const cached = wellKnownCache.get(upstreamUrl);
+  if (cached !== undefined && cached.expiresAt > now) {
+    respond(200, { ...headers, 'Cache-Control': cached.cacheControl }, cached.body);
+    return;
+  }
+
   try {
     // Called unbound, never as `deps.fetch(...)`: on Workers the runtime's
     // fetch throws "Illegal invocation" when `this` is anything but the
@@ -483,11 +634,22 @@ async function relayWellKnown(
     const body = await upstream.text();
     if (!upstream.ok) {
       log(deps.logger, 'warn', 'remote.well_known_upstream_status', { status: upstream.status });
+      // A copy that has only just expired beats an error page.
+      if (cached !== undefined) {
+        respond(200, { ...headers, 'Cache-Control': cached.cacheControl }, cached.body);
+        return;
+      }
       respond(upstream.status === 404 ? 404 : 502, headers, JSON.stringify({ error: 'metadata_unavailable' }));
       return;
     }
-    respond(200, { ...headers, 'Cache-Control': upstream.headers.get('cache-control') ?? 'public, max-age=3600' }, body);
+    const cacheControl = upstream.headers.get('cache-control') ?? 'public, max-age=3600';
+    boundedSet(wellKnownCache, upstreamUrl, { expiresAt: now + WELL_KNOWN_TTL_MS, body, cacheControl });
+    respond(200, { ...headers, 'Cache-Control': cacheControl }, body);
   } catch (err) {
+    if (cached !== undefined) {
+      respond(200, { ...headers, 'Cache-Control': cached.cacheControl }, cached.body);
+      return;
+    }
     log(deps.logger, 'warn', 'remote.well_known_upstream_failed', { reason: err instanceof Error ? err.name : 'unknown' });
     respond(502, headers, JSON.stringify({ error: 'metadata_unavailable' }));
   }
@@ -539,7 +701,10 @@ async function dispatch(
   req: RemoteRequest,
   respond: (status: number, headers: Record<string, string>, body?: string) => void,
   bearer: string,
-  deps: RemoteHandlerDeps
+  deps: RemoteHandlerDeps,
+  identity: VerifiedIdentity,
+  digest: string,
+  clientIp: string | undefined
 ): Promise<void> {
   // Notes whether the Public API rejected this bearer. A tool error inside a
   // 200 is invisible to the client's auth layer, so an expired or revoked
@@ -562,10 +727,11 @@ async function dispatch(
     apiKey: bearer,
     fetch: trackingFetch,
     sleep: defaultSleep,
+    extraHeaders: upstreamHeaders(clientIp, deps),
   });
 
-  const tools = toolsForRequest(deps.writesEnabled);
-  const caps = computeCaps(client, tools);
+  const tools = toolsForRequest(deps.writesEnabled, identity.writeAccess);
+  const caps = computeCaps(identity, client, tools);
 
   let rawBody: Buffer;
   try {
@@ -579,17 +745,16 @@ async function dispatch(
     throw err;
   }
 
-  // Only the `initialize` handshake carries the server name to the client, so
-  // that is the only message worth spending a round trip to personalise. Tool
-  // calls skip this entirely and cost exactly what they did before — which is
-  // the whole reason `computeCaps` deliberately avoids probing `/me` too.
-  const displayName = isInitialize(rawBody) ? await resolveDisplayName(client, deps) : undefined;
-  const server = buildServer(client, caps, tools, displayName);
+  // The name came with the verification answer, so personalising
+  // `serverInfo.name` (only `initialize` carries it) costs no extra call.
+  const server = buildServer(client, caps, tools, identity.displayName);
 
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
   });
+
+  const protocolVersion = normalizeHeaderValue(req.headers['mcp-protocol-version']);
 
   try {
     await server.connect(transport);
@@ -603,6 +768,9 @@ async function dispatch(
         // bridging artifact, not the caller's actual request, so it always
         // declares exactly what the transport requires.
         accept: 'application/json, text/event-stream',
+        // The caller's negotiated protocol version, when it sent one, so the
+        // transport validates the version the client is really speaking.
+        ...(protocolVersion !== undefined ? { 'mcp-protocol-version': protocolVersion } : {}),
       },
       body: rawBody,
     });
@@ -610,9 +778,12 @@ async function dispatch(
     const webResponse = await transport.handleRequest(webRequest);
     const bodyText = await webResponse.text();
 
-    // `initialize` probes /me (resolveDisplayName), so a dead token is caught
-    // at connect time too, not only on the first tool call.
+    // The token was accepted at verification and refused since (revoked or
+    // expired inside the cache window): forget the verification so the next
+    // request is refused without asking.
     if (upstreamRejectedBearer) {
+      verifiedTokens.delete(digest);
+      boundedSet(rejectedTokens, digest, deps.now() + REJECTED_TTL_MS);
       log(deps.logger, 'warn', 'remote.upstream_rejected_bearer', {});
       unauthorized(respond, deps);
       return;
@@ -723,8 +894,44 @@ export function createRemoteHandler(deps: RemoteHandlerDeps): RemoteRequestHandl
       return;
     }
 
+    // Refused on the declared size alone, before anything is read. A body
+    // that lies about its length (or declares none) is still stopped by the
+    // running total in `readRawBody`, which only starts after verification.
+    const declaredLength = Number(normalizeHeaderValue(req.headers['content-length']) ?? '');
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_REQUEST_BODY_BYTES) {
+      log(deps.logger, 'warn', 'remote.body_too_large', { limit: MAX_REQUEST_BODY_BYTES });
+      respond(413, { 'Content-Type': 'application/json' }, JSON.stringify(jsonRpcError(-32600, 'Request body too large')));
+      return;
+    }
+
+    const clientIp = clientIpOf(req, deps);
+    const digest = digestBearer(bearer);
+    const verification = await verifyBearer(bearer, digest, clientIp, deps);
+
+    if (verification.kind === 'unauthorized') {
+      log(deps.logger, 'warn', 'remote.auth_rejected', { reason: 'rejected_upstream' });
+      unauthorized(respond, deps);
+      return;
+    }
+    if (verification.kind === 'limited') {
+      respond(
+        429,
+        { 'Content-Type': 'application/json', 'Retry-After': String(verification.retryAfterSeconds) },
+        JSON.stringify(jsonRpcError(-32005, 'Too many requests.'))
+      );
+      return;
+    }
+    if (verification.kind === 'unavailable') {
+      respond(
+        503,
+        { 'Content-Type': 'application/json', 'Retry-After': '10' },
+        JSON.stringify(jsonRpcError(-32002, 'Workel is temporarily unavailable. Try again shortly.'))
+      );
+      return;
+    }
+
     log(deps.logger, 'info', 'remote.dispatch', { throttleKey: throttleHash });
-    await dispatch(req, respond, bearer, deps);
+    await dispatch(req, respond, bearer, deps, verification.identity, digest, clientIp);
   };
 }
 

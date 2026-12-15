@@ -23,6 +23,7 @@ import { z } from 'zod';
 import { createWorkspaceRegistry, type WorkspaceRegistry } from './workspaces';
 import { redact } from './api/redact';
 import { VERSION } from './version';
+import { SERVER_INSTRUCTIONS } from './tools/conventions';
 
 /**
  * The set of Public API v1 scopes the caller's API key currently carries.
@@ -152,7 +153,10 @@ export function buildWorkspaceServer(
   //
   // Unset for stdio, which addresses multiple workspaces through the
   // `workspace` tool argument instead and so has nothing to disambiguate.
-  const server = new McpServer({ name: displayName ?? SERVER_NAME, version: SERVER_VERSION });
+  const server = new McpServer(
+    { name: displayName ?? SERVER_NAME, version: SERVER_VERSION },
+    { instructions: SERVER_INSTRUCTIONS }
+  );
   const registerTool = server.registerTool.bind(server) as unknown as RegisterToolMethod;
 
   for (const factory of tools) {

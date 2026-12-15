@@ -18,14 +18,13 @@ import type { WireCursorPage, WireMember } from '../api/types';
 import { mapMemberFromWire } from '../api/mapping';
 import { listEnvelope } from '../output';
 import { defineTool, type ToolFactory } from './defineTool';
-import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema } from './conventions';
+import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema, PAGINATION_NOTE } from './conventions';
 
 const DESCRIPTION =
-  "List the active members of this API key's workspace: each member's user id, name, email, role " +
-  '(owner/admin/member, or null), and when they joined. A pending invitation or a suspended ' +
-  "membership is never included — only members who have actually joined. A member's `id` is the " +
-  "same id used elsewhere on this API as a task's assignee id. Paginated via an opaque `cursor`; a " +
-  '`null` next_cursor means there are no more pages. ' +
+  'List the active members of the workspace: user id, name, email, role (owner/admin/member or ' +
+  "null) and joined date. Pending invitations and suspended members are not included. A member's " +
+  'id is the id used for task assignees and event invitees. ' +
+  PAGINATION_NOTE + ' ' +
   UNTRUSTED_CONTENT_NOTE;
 
 export const workelListMembers: ToolFactory = (client) =>

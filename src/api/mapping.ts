@@ -190,8 +190,10 @@ export interface CreateEventInput {
   title: string;
   description?: string | null;
   date: string;
-  start_time: string;
-  end_time: string;
+  all_day?: boolean;
+  end_day?: string | null;
+  start_time?: string;
+  end_time?: string;
   reminder_at?: string | null;
   timezone?: string | null;
   reminder_minutes_before?: number | null;
@@ -209,8 +211,10 @@ export interface WireCreateEventRequest {
   title: string;
   description?: string | null;
   date: string;
-  start_time: string;
-  end_time: string;
+  all_day?: boolean;
+  end_day?: string | null;
+  start_time?: string;
+  end_time?: string;
   reminder_at?: string | null;
   timezone?: string | null;
   reminder_minutes_before?: number | null;
@@ -228,10 +232,18 @@ export function mapCreateEventToWire(input: CreateEventInput): WireCreateEventRe
   const wire: WireCreateEventRequest = {
     title: input.title,
     date: input.date,
-    start_time: input.start_time,
-    end_time: input.end_time,
     repeat: input.repeat,
   };
+
+  // An all-day event carries no clock: the times are left off the wire
+  // rather than sent and ignored, so the body says what will be stored.
+  if (input.all_day === true) {
+    wire.all_day = true;
+  } else {
+    if (input.start_time !== undefined) wire.start_time = input.start_time;
+    if (input.end_time !== undefined) wire.end_time = input.end_time;
+  }
+  if (hasOwn(input, 'end_day')) wire.end_day = input.end_day;
 
   if (hasOwn(input, 'description')) wire.description = input.description;
   if (hasOwn(input, 'reminder_at')) wire.reminder_at = input.reminder_at;
@@ -430,6 +442,8 @@ export function mapEventFromWire(event: WireEvent): Event {
     title: event.title,
     description: event.description,
     date: event.date,
+    end_day: event.end_day ?? event.date,
+    all_day: event.all_day ?? false,
     start_time: event.start_time,
     end_time: event.end_time,
     location: event.location,
@@ -437,6 +451,7 @@ export function mapEventFromWire(event: WireEvent): Event {
     workspace_id: event.workspace_id,
     color: event.color,
     repeat: event.repeat,
+    invited_user_ids: Array.isArray(event.invited_user_ids) ? event.invited_user_ids : null,
     created_at: event.created_at,
     updated_at: event.updated_at,
   };

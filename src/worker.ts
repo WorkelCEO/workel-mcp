@@ -36,17 +36,25 @@ export interface WorkerEnv {
   WORKEL_ALLOWED_ORIGINS?: string;
   /** "true" enables the write tools. Read-only by default, matching the stdio server. */
   WORKEL_ENABLE_WRITES?: string;
+  /**
+   * A SECRET (`wrangler secret put WORKEL_EDGE_SECRET`), never a plain var.
+   * The same value as the API's `MCP_CONNECTOR_EDGE_SECRET`. Optional: without
+   * it the caller's address is simply not forwarded. See
+   * RemoteHandlerDeps.edgeSecret.
+   */
+  WORKEL_EDGE_SECRET?: string;
 }
 
 /**
  * Adapt a Fetch `Request` to the handler's request shape.
  *
- * The body is read once, up front, and yielded as a single chunk. The handler's
- * own `MAX_REQUEST_BODY_BYTES` guard still applies — it checks a running total
- * while iterating, so one large chunk trips it exactly as many small ones
- * would.
+ * The body is NOT read here. It is handed over as a lazy stream, so the
+ * handler decides when (and whether) to read it: after the bearer has been
+ * verified, and never past `MAX_REQUEST_BODY_BYTES`. Reading it up front, as
+ * this adapter used to, buffered whatever an unauthenticated caller sent
+ * before any check had run (MCP audit 2026-12-14).
  */
-function toRemoteRequest(request: Request, body: Uint8Array): RemoteRequest {
+function toRemoteRequest(request: Request): RemoteRequest {
   const headers: Record<string, string> = {};
   request.headers.forEach((value, key) => {
     headers[key.toLowerCase()] = value;
@@ -57,8 +65,21 @@ function toRemoteRequest(request: Request, body: Uint8Array): RemoteRequest {
     headers,
     url: new URL(request.url).pathname,
     async *[Symbol.asyncIterator]() {
-      if (body.byteLength > 0) {
-        yield Buffer.from(body);
+      if (request.body === null) return;
+      const reader = request.body.getReader();
+      let finished = false;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) {
+            finished = true;
+            return;
+          }
+          if (value.byteLength > 0) yield Buffer.from(value);
+        }
+      } finally {
+        // The handler stopped early (the size cap): drop the rest unread.
+        if (!finished) await reader.cancel().catch(() => undefined);
       }
     },
   };
@@ -112,21 +133,18 @@ export default {
       baseUrl: env.WORKEL_API_BASE_URL ?? 'https://api.workel.com/api/public/v1',
       writesEnabled: env.WORKEL_ENABLE_WRITES === 'true',
       protectedResourceMetadataUrl: env.WORKEL_OAUTH_RESOURCE_METADATA_URL,
+      // Cloudflare sets this header itself and overwrites anything the caller
+      // sent, so on Workers it is the caller's real address.
+      clientIpHeader: 'cf-connecting-ip',
+      edgeSecret: env.WORKEL_EDGE_SECRET,
       allowedOrigins: (env.WORKEL_ALLOWED_ORIGINS ?? '')
         .split(',')
         .map((o) => o.trim())
         .filter(Boolean),
     });
 
-    // Read the body before handing over: Workers gives a stream, the handler
-    // wants async-iterable chunks, and a GET/HEAD has no body to read at all.
-    const raw =
-      request.method === 'GET' || request.method === 'HEAD'
-        ? new Uint8Array(0)
-        : new Uint8Array(await request.arrayBuffer());
-
     const { res, response } = createCollector();
-    await handler(toRemoteRequest(request, raw), res);
+    await handler(toRemoteRequest(request), res);
 
     return response;
   },

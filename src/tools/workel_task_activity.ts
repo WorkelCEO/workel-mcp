@@ -28,18 +28,14 @@ import type { WireCursorPage, WireTaskActivity } from '../api/types';
 import { mapTaskActivityFromWire } from '../api/mapping';
 import { listEnvelope, truncateText } from '../output';
 import { defineTool, type ToolFactory } from './defineTool';
-import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema } from './conventions';
+import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema, PAGINATION_NOTE, NOT_FOUND_NOTE } from './conventions';
 
 const DESCRIPTION =
-  "List a task's activity history — who did what to it and when — newest first. Covers the task "
-  + 'being created, each logged field change, and its comments. Each row is who acted (actor), what '
-  + 'they did (action), and when (occurred_at); `action` is human-readable prose such as "updated '
-  + 'progress" or "commented on" (suffixed " via API" when the change came through this API), NOT an '
-  + 'enum — never branch on its exact wording. Rows that address one specific reader ("mentioned '
-  + 'you...") are excluded, because "you" has no meaning on a shared timeline. A task id that is not '
-  + 'visible to this API key (its project is archived, private, the inbox project, or in a different '
-  + 'workspace, or the id is genuinely nonexistent) returns a not-found result either way. '
-  + 'Paginated via an opaque `cursor`; a `null` next_cursor means there are no more pages. '
+  "List a task's history, newest first: its creation, each logged field change and its comments. "
+  + 'Each row has actor, action and occurred_at. action is readable prose such as "updated '
+  + 'progress" (suffixed " via API" for changes made through this API), NOT an enum: never branch '
+  + 'on its exact wording. Rows addressed to one reader ("mentioned you") are left out. '
+  + NOT_FOUND_NOTE + ' ' + PAGINATION_NOTE + ' '
   + UNTRUSTED_CONTENT_NOTE;
 
 export const workelListTaskActivity: ToolFactory = (client) =>

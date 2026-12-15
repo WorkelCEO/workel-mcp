@@ -28,6 +28,23 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm test
 
+      # A known high or critical advisory in a dependency that ships is a
+      # failed build. Dev-only tooling is left out: it never reaches a user.
+      - name: No known high or critical advisory in shipped dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      # The unit tests run the handler in Node. The hosted connector is a
+      # Worker: a different bundle, runtime and global fetch, each of which
+      # has broken production once with every unit test green. This bundles
+      # the Worker exactly as a deploy would (no Cloudflare account needed),
+      # then runs that bundle in workerd against a fake API.
+      - name: The Worker bundles
+        run: npx wrangler deploy --dry-run --outdir .wrangler/dry-run
+        env:
+          WRANGLER_SEND_METRICS: "false"
+      - name: The Worker answers correctly in workerd
+        run: npm run test:worker
+
       # The published tarball must NOT carry the remote transport: an npx user
       # can never reach it, and shipping it invites someone to try. The build
       # still compiles it, because the container's CMD starts dist/remote.js —

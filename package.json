@@ -4,7 +4,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "description": "Official Model Context Protocol server for Workel \u2014 a thin client of the Workel Public API v1",
+  "description": "Official Model Context Protocol server for Workel — a thin client of the Workel Public API v1",
   "main": "dist/index.js",
   "bin": {
     "workel-mcp": "dist/index.js"
@@ -22,7 +22,7 @@
     "typecheck": "tsc --noEmit",
     "start": "node dist/index.js",
     "test": "jest",
-    "lint": "eslint src",
+    "test:worker": "node scripts/worker-smoke.mjs",
     "prepublishOnly": "npm run build && npm test"
   },
   "keywords": [
@@ -43,8 +43,8 @@
     "url": "https://developer.workel.com"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.30.0",
-    "zod": "^3.23.8"
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",

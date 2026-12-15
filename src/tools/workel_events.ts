@@ -24,17 +24,17 @@ import type { WireCursorPage, WireEvent } from '../api/types';
 import { mapEventFromWire } from '../api/mapping';
 import { listEnvelope, truncateText } from '../output';
 import { defineTool, type ToolFactory } from './defineTool';
-import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema } from './conventions';
+import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema, PAGINATION_NOTE, isoDateOrDateTimeSchema } from './conventions';
 
 const DESCRIPTION =
-  "List events visible to this API key's workspace — events on the workspace itself, plus events " +
-  'on any of its visible projects. There is no per-project filter; every visible event is returned, ' +
-  "optionally narrowed by `from`/`to`. from and to are INCLUSIVE of the date given (compared with " +
-  '`>=`/`<=` against each event\'s date), and the from/to window cannot exceed the server\'s 400-day ' +
-  'maximum — a wider window is rejected outright rather than silently narrowed. There is no ' +
-  "workel_get_event tool; an event's full description is only ever visible through this list " +
-  '(truncated for a very long one, never dropped). Paginated via an opaque `cursor`; a `null` ' +
-  'next_cursor means there are no more pages. ' +
+  'List calendar events: those on the workspace plus those on its visible projects (no per-project ' +
+  'filter). from and to are INCLUSIVE dates compared with the day an event STARTS, so an event ' +
+  'that began before from is not returned even if it is still running; the window cannot exceed ' +
+  'the 400-day maximum (a wider one is refused). Each event has date, end_day (its last day, equal ' +
+  'to date for one day), all_day (true means no start_time/end_time), repeat and invited_user_ids ' +
+  '(member ids, without the organiser). A repeating event is listed once, on its first day. A long ' +
+  'description is truncated; there is no get-event tool. ' +
+  PAGINATION_NOTE + ' ' +
   UNTRUSTED_CONTENT_NOTE;
 
 export const workelListEvents: ToolFactory = (client) =>
@@ -44,8 +44,8 @@ export const workelListEvents: ToolFactory = (client) =>
     inputSchema: {
       limit: limitSchema,
       cursor: z.string().optional(),
-      from: z.string().optional(),
-      to: z.string().optional(),
+      from: isoDateOrDateTimeSchema.optional(),
+      to: isoDateOrDateTimeSchema.optional(),
     },
     annotations: { ...READ_ANNOTATIONS, title: 'List events' },
     scope: 'read:events',

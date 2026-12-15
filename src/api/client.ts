@@ -75,6 +75,14 @@ export interface WorkelApiClientDeps {
    * 429 retry gets a full budget rather than the remainder of the first.
    */
   timeoutMs?: number;
+  /** Longest `Retry-After` this client will wait out before its one retry. Defaults to `DEFAULT_MAX_RETRY_WAIT_SECONDS`. */
+  maxRetryWaitSeconds?: number;
+  /**
+   * Sent on every request in addition to this client's own headers. The
+   * hosted server uses it to tell the API which caller it is relaying for
+   * (`remote.ts`). Can never replace `Authorization` or `Accept`.
+   */
+  extraHeaders?: Record<string, string>;
 }
 
 /**
@@ -137,8 +145,18 @@ export interface UploadPart {
   contentType?: string;
 }
 
-/** A 429 is retried at most once, and only after waiting this long — never more, regardless of what `Retry-After` asked for. */
-const MAX_RETRY_AFTER_SECONDS = 60;
+/**
+ * A 429 is retried at most once, and only when the server asks for a wait this
+ * short. A longer wait is not slept through: the call is still inside one tool
+ * invocation, and a model (and the person watching it) is better served by an
+ * immediate "rate limited, wait about N seconds" than by a tool that hangs for
+ * a minute and may be timed out by its client anyway (MCP audit 2026-12-14;
+ * this used to sleep for up to 60 s).
+ */
+export const DEFAULT_MAX_RETRY_WAIT_SECONDS = 10;
+
+/** Upper bound on a `Retry-After` this client will even report; anything larger is clamped. */
+const MAX_RETRY_AFTER_SECONDS = 3600;
 
 const REQUEST_ID_HEADER = 'x-request-id';
 const RETRY_AFTER_HEADER = 'retry-after';
@@ -155,6 +173,8 @@ export class WorkelApiError extends Error {
   readonly status: number;
   readonly terminal: boolean;
   readonly requestId: string | null;
+  /** The request field the server rejected, when it named one (already sanitized by `mapApiError`). */
+  readonly param: string | null;
 
   constructor(mapped: MappedApiError) {
     super(mapped.message);
@@ -163,6 +183,7 @@ export class WorkelApiError extends Error {
     this.status = mapped.status;
     this.terminal = mapped.terminal;
     this.requestId = mapped.requestId;
+    this.param = mapped.param;
   }
 }
 
@@ -277,6 +298,7 @@ function transportError(err: unknown, host: string, timeoutMs: number): WorkelAp
     status: 0,
     terminal: false,
     requestId: null,
+    param: null,
     message,
   });
 }
@@ -291,6 +313,7 @@ function assertParsedBody(body: unknown, requestId: string | null): void {
     // server-side fault, so retrying this exact request is reasonable.
     terminal: false,
     requestId,
+    param: null,
     message: `The Workel API returned a successful status with an empty or unreadable body. This is a server-side problem, not a problem with your request — retrying shortly is reasonable.${suffix}`,
   });
 }
@@ -308,6 +331,7 @@ function isReplayedResponse(response: Response): boolean {
 export function createWorkelApiClient(deps: WorkelApiClientDeps): WorkelApiClient {
   const { baseUrl, apiKey, fetch: doFetch, sleep } = deps;
   const timeoutMs = deps.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  const maxRetryWaitSeconds = deps.maxRetryWaitSeconds ?? DEFAULT_MAX_RETRY_WAIT_SECONDS;
 
   /** Wraps `doFetch` with a fresh per-attempt deadline (see `timeoutMs`). */
   async function fetchWithDeadline(url: string, init: RequestInit): Promise<Response> {
@@ -325,6 +349,7 @@ export function createWorkelApiClient(deps: WorkelApiClientDeps): WorkelApiClien
   }
 
   const requestHeaders: Record<string, string> = {
+    ...(deps.extraHeaders ?? {}),
     Authorization: `Bearer ${apiKey}`,
     Accept: 'application/json',
   };
@@ -364,7 +389,9 @@ export function createWorkelApiClient(deps: WorkelApiClientDeps): WorkelApiClien
       // can actually honor. A second 429 (or anything else) after the
       // retry falls straight through to the caller — there is no second
       // retry regardless of what the second response's headers say.
-      if (retryAfterSeconds !== null) {
+      // A longer wait is reported to the caller, not slept through — see
+      // DEFAULT_MAX_RETRY_WAIT_SECONDS.
+      if (retryAfterSeconds !== null && retryAfterSeconds <= maxRetryWaitSeconds) {
         await sleep(retryAfterSeconds * 1000);
         response = await fetchWithDeadline(url, init);
       }
@@ -376,7 +403,12 @@ export function createWorkelApiClient(deps: WorkelApiClientDeps): WorkelApiClien
   async function throwMappedError(response: Response): Promise<never> {
     const body = await readResponseBody(response);
     const requestId = extractRequestId(response);
-    const mapped = mapApiError(response.status, body, requestId);
+    const mapped = mapApiError(
+      response.status,
+      body,
+      requestId,
+      parseRetryAfterSeconds(response.headers.get(RETRY_AFTER_HEADER))
+    );
 
     // Redact BEFORE constructing the error, not after: `Error`'s `.stack`
     // embeds `.message` as its first line at construction time, so a
