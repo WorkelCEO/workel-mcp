@@ -2,7 +2,7 @@
   "manifest_version": "0.2",
   "name": "workel-mcp",
   "display_name": "Workel",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Official Model Context Protocol server for Workel \u2014 a thin client of the Workel Public API v1",
   "long_description": "Exposes a Workel workspace to MCP-speaking AI clients (Claude, the OpenAI Agents SDK, or any other MCP-speaking client) as a small set of well-scoped tools covering projects, tasks, task comments, members, events and tracked time. Read tools are always offered; write tools (create and update tasks, comment, create events, attach files, log time, create projects and columns) are offered only when the key carries the matching write scope and WORKEL_ENABLE_WRITES is set. Every rule that actually matters \u2014 what the configured API key can see, what it can write, how fast it can write it \u2014 lives in the Workel API itself; this extension holds no authority the key doesn't already have.",
   "author": {
