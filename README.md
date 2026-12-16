@@ -106,10 +106,10 @@ Two things worth understanding before touching the flags described below:
 ## Install
 
 ```
-npx -y @workel/mcp@0.5.0
+npx -y @workel/mcp@0.6.0
 ```
 
-Pin the version — `0.5.0` above is this package's current release; check
+Pin the version — `0.6.0` above is this package's current release; check
 `npm view @workel/mcp version` for the latest one before you pin it. The
 unpinned form below is **convenience only**, fine for a one-off manual try,
 not for anything an agent's config runs unattended:
@@ -131,7 +131,7 @@ npx -y @workel/mcp
 
 ## `doctor`
 
-Run `npx -y @workel/mcp@0.5.0 doctor` any time your MCP client reports only
+Run `npx -y @workel/mcp@0.6.0 doctor` any time your MCP client reports only
 "server failed to start" with no further detail. It runs the exact same
 startup check the server itself runs — load config, then probe `GET /me` —
 and prints a plain-text report to stdout instead of trying to speak the MCP
@@ -142,7 +142,7 @@ base URL: https://api.workel.com/api/public/v1
 workspace: Acme Inc
 key: ci-key
 scopes: read:projects, read:tasks
-8 tools would register: workel_whoami, workel_list_projects, workel_get_project, workel_list_project_columns, workel_list_tasks, workel_get_task, workel_list_task_comments, workel_list_task_activity
+9 tools would register: workel_whoami, workel_list_projects, workel_get_project, workel_list_project_columns, workel_list_tasks, workel_get_task, workel_list_task_comments, workel_list_task_activity, workel_search
 write budget: 30/30 remaining this minute
 ```
 
