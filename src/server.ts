@@ -15,15 +15,16 @@
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult, ToolAnnotations as SdkToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
+import type { CallToolResult, GetPromptResult, ToolAnnotations as SdkToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { ZodTypeAny } from 'zod';
 import type { WorkelApiClient } from './api/client';
-import type { ToolDescriptor, ToolFactory, ToolResult } from './tools/defineTool';
+import { toolPermitted, type ToolDescriptor, type ToolFactory, type ToolResult } from './tools/defineTool';
 import { z } from 'zod';
 import { createWorkspaceRegistry, type WorkspaceRegistry } from './workspaces';
 import { redact } from './api/redact';
 import { VERSION } from './version';
 import { SERVER_INSTRUCTIONS } from './tools/conventions';
+import { availablePrompts } from './prompts';
 
 /**
  * The set of Public API v1 scopes the caller's API key currently carries.
@@ -45,7 +46,7 @@ const SERVER_NAME = 'workel';
 const SERVER_VERSION = VERSION;
 
 function isPermitted(descriptor: ToolDescriptor, caps: ServerCaps): boolean {
-  return descriptor.scope === undefined || caps.scopes.includes(descriptor.scope);
+  return toolPermitted(descriptor, caps.scopes);
 }
 
 /**
@@ -81,6 +82,16 @@ type RegisterToolMethod = (
   name: string,
   config: { description?: string; inputSchema?: Record<string, ZodTypeAny>; annotations?: SdkToolAnnotations },
   handler: (args: Record<string, unknown>) => Promise<CallToolResult>
+) => unknown;
+
+/**
+ * The same opt-out as `RegisterToolMethod`, for prompts: their argument
+ * shape is built at runtime from `prompts.ts`.
+ */
+type RegisterPromptMethod = (
+  name: string,
+  config: { title?: string; description?: string; argsSchema?: Record<string, ZodTypeAny> },
+  callback: (args: Record<string, string | undefined>) => GetPromptResult
 ) => unknown;
 
 /** The argument every tool gains when more than one workspace is configured. */
@@ -158,6 +169,7 @@ export function buildWorkspaceServer(
     { instructions: SERVER_INSTRUCTIONS }
   );
   const registerTool = server.registerTool.bind(server) as unknown as RegisterToolMethod;
+  const registeredNames: string[] = [];
 
   for (const factory of tools) {
     // One descriptor per workspace: each closes over its own workspace's
@@ -174,6 +186,7 @@ export function buildWorkspaceServer(
       ? sample.inputSchema
       : { [WORKSPACE_ARG]: workspaceArgSchema(registry.labels), ...sample.inputSchema };
 
+    registeredNames.push(sample.name);
     registerTool(
       sample.name,
       {
@@ -199,6 +212,14 @@ export function buildWorkspaceServer(
             );
           }
 
+          if (sample.anyScope !== undefined && !sample.anyScope.some((scope) => entry.scopes.includes(scope))) {
+            throw new Error(
+              `The API key for workspace "${entry.label}" carries none of ${sample.anyScope.join(', ')}, ` +
+                `so ${sample.name} cannot be used there. Grant one of those scopes to the key in ` +
+                'Workel Settings → Developers, or target a workspace whose key already has one.'
+            );
+          }
+
           const descriptor = byWorkspaceId.get(entry.id) as ToolDescriptor;
           // `workspace` is this layer's addressing argument — the tools know
           // nothing about it, so it never reaches their handlers.
@@ -219,5 +240,49 @@ export function buildWorkspaceServer(
     );
   }
 
+  registerPrompts(server, registeredNames, registry);
+
   return server;
+}
+
+/**
+ * Offers the ready-made prompts whose tools are all registered. A prompt
+ * only produces text for the model to act on: it calls nothing itself, so
+ * every tool call it leads to still passes the scope checks above.
+ */
+function registerPrompts(server: McpServer, registeredNames: string[], registry: WorkspaceRegistry): void {
+  const registerPrompt = server.registerPrompt.bind(server) as unknown as RegisterPromptMethod;
+  const registered = new Set(registeredNames);
+  const has = (tool: string): boolean => registered.has(tool);
+
+  for (const prompt of availablePrompts(registeredNames)) {
+    const argsSchema: Record<string, ZodTypeAny> = {};
+    for (const [name, argument] of Object.entries(prompt.arguments)) {
+      const base = z.string().max(argument.max).describe(argument.description);
+      argsSchema[name] = argument.required ? base.min(1) : base.optional();
+    }
+    if (!registry.isSingle) {
+      argsSchema[WORKSPACE_ARG] = z
+        .string()
+        .max(120)
+        .optional()
+        .describe(`Which workspace: ${registry.labels.map((l) => `"${l}"`).join(', ')}. You are asked when left empty.`);
+    }
+
+    registerPrompt(prompt.name, { title: prompt.title, description: prompt.description, argsSchema }, (args) => {
+      const { [WORKSPACE_ARG]: workspace, ...promptArgs } = args;
+      let text = prompt.text(promptArgs, has);
+      if (!registry.isSingle) {
+        // The label is checked against the configured set, never echoed raw.
+        const label = registry.labels.find((l) => l === workspace);
+        text +=
+          '\n\n' +
+          (label
+            ? `Several workspaces are connected. Use "${label}": pass it as workspace on every call.`
+            : `Several workspaces are connected (${registry.labels.map((l) => `"${l}"`).join(', ')}). ` +
+              'Ask me which one before the first call, then pass it as workspace on every call.');
+      }
+      return { description: prompt.title, messages: [{ role: 'user', content: { type: 'text', text } }] };
+    });
+  }
 }

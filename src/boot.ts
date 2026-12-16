@@ -28,7 +28,7 @@ import { createWorkspaceRegistry, type ProbedWorkspace } from './workspaces';
 import { registeredWriteTools } from './tools/registration';
 import { READ_TOOLS } from './tools';
 import type { ToolFactory } from './tools/defineTool';
-import type { ToolDescriptor } from './tools/defineTool';
+import { toolPermitted, type ToolDescriptor } from './tools/defineTool';
 
 export interface BootDeps {
   env: NodeJS.ProcessEnv;
@@ -154,7 +154,7 @@ export function toolScopeGates(client: WorkelApiClient, tools: ToolFactory[] = R
  * reports "tools that would register" through this identical predicate.
  */
 export function permittedToolNames(gates: ToolDescriptor[], caps: ServerCaps): string[] {
-  return gates.filter((gate) => gate.scope === undefined || caps.scopes.includes(gate.scope)).map((gate) => gate.name);
+  return gates.filter((gate) => toolPermitted(gate, caps.scopes)).map((gate) => gate.name);
 }
 
 type BootLineParams =
@@ -337,7 +337,9 @@ export async function boot(deps: BootDeps): Promise<BootResult | undefined> {
     // Every scope any gate declares, deduped — permits every tool regardless
     // of which real scopes the key would have turned out to carry, since the
     // whole point of skipping the probe is to start anyway.
-    const allScopes = new Set(gates.map((gate) => gate.scope).filter((scope): scope is string => scope !== undefined));
+    const allScopes = new Set(
+      gates.flatMap((gate) => [gate.scope, ...(gate.anyScope ?? [])]).filter((scope): scope is string => scope !== undefined)
+    );
     const caps: ServerCaps = { scopes: Array.from(allScopes) };
     if (config.apiKeys.length > 1) {
       // Workspaces are addressed by name, and names only come from the probe

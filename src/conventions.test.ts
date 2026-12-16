@@ -36,6 +36,23 @@ const EXPECTED_NAMES = [
   'workel_list_events',
   'workel_find_free_time',
   'workel_list_time_entries',
+  'workel_get_running_timer',
+  'workel_search',
+  'workel_list_activity',
+  'workel_list_docs',
+  'workel_get_doc',
+  'workel_list_chats',
+  'workel_list_chat_messages',
+  'workel_list_files',
+  'workel_get_file',
+  'workel_list_contacts',
+  'workel_get_contact',
+  'workel_list_notes',
+  'workel_get_note',
+  'workel_list_forms',
+  'workel_get_form',
+  'workel_list_form_responses',
+  'workel_list_bookings',
 ];
 
 const EXPECTED_SCOPES: Record<string, string | undefined> = {
@@ -51,9 +68,28 @@ const EXPECTED_SCOPES: Record<string, string | undefined> = {
   workel_list_events: 'read:events',
   workel_find_free_time: 'read:events',
   workel_list_time_entries: 'read:time',
+  workel_get_running_timer: 'read:time',
+  // No scope of its own: offered on any of the four it can look in (anyScope).
+  workel_search: undefined,
+  workel_list_activity: 'read:activity',
+  workel_list_docs: 'read:docs',
+  workel_get_doc: 'read:docs',
+  workel_list_chats: 'read:chat',
+  workel_list_chat_messages: 'read:chat',
+  workel_list_files: 'read:files',
+  workel_get_file: 'read:files',
+  workel_list_contacts: 'read:contacts',
+  workel_get_contact: 'read:contacts',
+  // Personal: the connection owner's own notes, forms and bookings.
+  workel_list_notes: 'read:notes',
+  workel_get_note: 'read:notes',
+  workel_list_forms: 'read:forms',
+  workel_get_form: 'read:forms',
+  workel_list_form_responses: 'read:forms',
+  workel_list_bookings: 'read:bookings',
 };
 
-describe('the registry is exactly the twelve planned read tools', () => {
+describe('the registry is exactly the twenty planned read tools', () => {
   it('has the exact name set the plan calls for — no more, no fewer, none renamed', () => {
     const names = registry().map((d) => d.name);
 
@@ -61,8 +97,8 @@ describe('the registry is exactly the twelve planned read tools', () => {
     expect(names).toHaveLength(EXPECTED_NAMES.length);
   });
 
-  it('has exactly twelve entries — a smuggled-in thirteenth tool (write or otherwise) fails this', () => {
-    expect(registry()).toHaveLength(12);
+  it('has exactly twenty-nine entries — a smuggled-in extra tool (write or otherwise) fails this', () => {
+    expect(registry()).toHaveLength(29);
   });
 
   it('every tool name starts with workel_', () => {
@@ -75,6 +111,15 @@ describe('the registry is exactly the twelve planned read tools', () => {
     for (const descriptor of registry()) {
       expect(descriptor.scope).toBe(EXPECTED_SCOPES[descriptor.name]);
     }
+  });
+
+  it('only workel_search is gated on "any of" several scopes, and they are the four kinds it searches', () => {
+    const anyScoped = registry().filter((descriptor) => descriptor.anyScope !== undefined);
+
+    expect(anyScoped.map((descriptor) => descriptor.name)).toEqual(['workel_search']);
+    expect(anyScoped[0].anyScope).toEqual(['read:projects', 'read:tasks', 'read:docs', 'read:files']);
+    // Never both: `scope` would then be a second, stricter gate nobody meant.
+    expect(anyScoped[0].scope).toBeUndefined();
   });
 });
 

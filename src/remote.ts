@@ -404,6 +404,7 @@ function computeCaps(identity: VerifiedIdentity, client: WorkelApiClient, tools:
   for (const factory of tools) {
     const descriptor = factory(client);
     if (descriptor.scope !== undefined) scopes.add(descriptor.scope);
+    for (const scope of descriptor.anyScope ?? []) scopes.add(scope);
   }
   return { scopes: Array.from(scopes) };
 }

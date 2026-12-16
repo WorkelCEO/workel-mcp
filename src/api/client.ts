@@ -148,6 +148,8 @@ export interface UploadPart {
   fileName: string;
   bytes: Uint8Array;
   contentType?: string;
+  /** Plain form fields sent beside the file (a project id, a folder id). */
+  fields?: Record<string, string>;
 }
 
 /**
@@ -498,6 +500,9 @@ export function createWorkelApiClient(deps: WorkelApiClientDeps): WorkelApiClien
       type: file.contentType ?? 'application/octet-stream',
     });
     form.append(file.fieldName ?? 'file', blob, file.fileName);
+    for (const [name, value] of Object.entries(file.fields ?? {})) {
+      form.append(name, value);
+    }
 
     return sendWrite<T>('POST', path, headers, form);
   }

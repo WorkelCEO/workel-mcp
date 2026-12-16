@@ -71,8 +71,10 @@ Developers** and mint a **new** API key just for this purpose — don't reuse
 a key another integration already holds. Minting a key requires an owner or
 admin role. Grant it only the `read:*` scopes the tools in this release
 actually use (`read:projects`, `read:tasks`, `read:members`, `read:events`,
-`read:time` —
-see [Tools](#tools) below); leave every `write:*` scope unchecked unless you
+`read:time`, `read:docs`, `read:chat`, `read:files`, `read:activity`,
+`read:contacts`, `read:notes`, `read:forms`, `read:bookings` —
+see [Tools](#tools) below; leave out any kind you do not want an assistant
+to read, chat and your own notes above all); leave every `write:*` scope unchecked unless you
 have deliberately decided to let an agent create and edit things in your
 workspace on its own. Use one key per machine or agent, name it so you
 remember what it's for later, and if a machine is retired or a client is
@@ -175,10 +177,27 @@ include the scope listed. List tools return 25 results per call by default
 | `workel_list_events` | `read:events` | List events on the workspace and any of its visible projects, with the days each covers (`date` to `end_day`), whether it is all day, and who is invited. `from`/`to` compare with the day an event starts. |
 | `workel_find_free_time` | `read:events` | Find when a set of members are all free: their busy intervals over a window of up to 8 days, each one's time zone and working hours, and the gaps long enough for the meeting. Only *when* someone is busy, never what with. |
 | `workel_list_time_entries` | `read:time` | List time tracked on tasks — who tracked how long on what — filterable by task, project, person and a `from`/`to` window (`to` is exclusive). A running timer appears with `running: true`. |
+| `workel_search` | any of `read:projects`, `read:tasks`, `read:docs`, `read:files` | Search the workspace by words: projects and tasks by title, docs by title or body, files by name or the words inside. It looks only in the kinds the key may read, and lists the rest as `not_searched`. |
+| `workel_list_activity` | `read:activity` | The workspace's feed, newest first: who did what to tasks, their comments and projects, filterable by project, person (`actor_id: "me"`) and a `since`/`until` window. Docs, files, events and chat are not in it. |
+| `workel_list_docs` | `read:docs` | List docs shared with the team, by project or by words in the title or body. Private docs are never listed. |
+| `workel_get_doc` | `read:docs` | Read one doc: its words as `text`, close to Markdown. |
+| `workel_list_chats` | `read:chat` | List project chats the key's creator is in. Direct messages, private groups and the team chat are never available. |
+| `workel_list_chat_messages` | `read:chat` | Read a project chat, newest first, with a `since`/`until` window. |
+| `workel_list_files` | `read:files` | List files shared in projects, by project, folder, or words in the name or inside the file. Private files and chat attachments are never listed. |
+| `workel_get_file` | `read:files` | One file's details, download link and the words inside it (PDF, Word, Excel, PowerPoint, CSV, text). A picture or a scan is reported as `readable: false`, not guessed at. |
+| `workel_get_running_timer` | `read:time` | Whether the key's owner has a timer running in this workspace, and on what. Never a teammate's timer. |
+| `workel_list_contacts` | `read:contacts` | The workspace's shared contacts, found by name, job title, email, phone or company, or narrowed by tag or by a follow-up due before a day. Private contacts are never listed. |
+| `workel_get_contact` | `read:contacts` | One contact with its notes and its history: the newest calls, notes, meetings and emails the team logged. |
+| `workel_list_notes` | `read:notes` | The notes of **the key's owner**, newest first. Notes in Workel are personal: nobody else's is ever returned. |
+| `workel_get_note` | `read:notes` | One whole note of the key's owner. |
+| `workel_list_forms` | `read:forms` | The forms the key's owner made, with how many responses each has. |
+| `workel_get_form` | `read:forms` | One form with its questions in order. |
+| `workel_list_form_responses` | `read:forms` | What people answered on a form, newest first, each answer as plain text beside its question. |
+| `workel_list_bookings` | `read:bookings` | Bookings people made with the key's owner: upcoming (default), pending, past or cancelled, with the guest and the note they wrote. |
 
 ### Write tools
 
-Eleven, and they register only when **both** gates pass: the key carries the
+Twenty-two, and they register only when **both** gates pass: the key carries the
 tool's scope (`write:*`, or `delete:events`) **and** `WORKEL_ENABLE_WRITES=true` is set. Either
 one alone registers nothing, so a read-only install never sees them.
 
@@ -192,31 +211,89 @@ one alone registers nothing, so a read-only install never sees them.
 | `workel_update_event` | `write:events` | Change an event: reschedule it, rename it, or change its guests (`invited_user_ids` **replaces** the list). A repeating event is changed as a whole series. |
 | `workel_delete_event` | `delete:events` | Delete an event, the whole series for one that repeats, and tell its guests. It cannot be undone: events are not kept in the Trash. |
 | `workel_upload_task_attachment` | `write:attachments` | Attach a file to a task by passing its **content** (there is no path argument — an MCP server may not share a filesystem with the caller). Text by default; `encoding: "base64"` for small binaries. Uploads count against the workspace's storage plan, and script-bearing types (`.html`, `.svg`, `.js`, …) are refused. |
-| `workel_log_time` | `write:time` | Log time already spent on a task, as the key's owner: `duration_minutes`, an optional `started_at` (defaults to ending now), `note` and `billable`. There is no live start/stop timer over the API. |
+| `workel_log_time` | `write:time` | Log time already spent on a task, as the key's owner: `duration_minutes`, an optional `started_at` (defaults to ending now), `note` and `billable`. |
+| `workel_start_timer` | `write:time` | Start the key owner's timer on a task. A person has one timer, so one running elsewhere is stopped first, and the result says so. |
+| `workel_stop_timer` | `write:time` | Stop the key owner's running timer; returns the finished entry. |
+| `workel_update_time_entry` | `write:time` | Correct one of the key owner's own entries: note, billable, when it started and, once stopped, how long it lasted. Never a teammate's. |
 | `workel_create_project` | `write:projects` | Create a project (public to the workspace) with a unique `name` and an optional `description`. It starts with To Do, In Progress and Completed columns. Refused at the plan's project limit, or when the key's owner may not create projects. |
 | `workel_add_project_column` | `write:projects` | Add a column to the end of a project's board; returns its id for use as a task's `column_id`. |
+| `workel_create_doc` | `write:docs` | Create a doc shared with the team, its body written from Markdown, in a project or on the workspace. A doc cannot be changed afterwards with these tools. |
+| `workel_post_chat_message` | `write:chat` | Post plain text to a project chat **as the key's creator**: everyone in the chat is notified and sees that person's name. No mentions, files, replies or threads. |
+| `workel_upload_file` | `write:files` | Add a file to a project's files by passing its **content**, into the project's root folder or a `folder_id`. The same storage and file-type rules as task attachments. |
+| `workel_create_contact` | `write:contacts` | Add a contact, always shared with the whole workspace, with its company, emails, phones, tags, notes and a follow-up day. |
+| `workel_update_contact` | `write:contacts` | Change a contact. `emails`, `phones` and `tags` each **replace** the whole list. A contact cannot be made private here. |
+| `workel_log_contact_activity` | `write:contacts` | Record a call, note, meeting or email with a contact, as the key's owner. It does not send or place anything. |
+| `workel_create_note` | `write:notes` | Write a plain-text note for the key's owner. Only they see it. |
+| `workel_update_note` | `write:notes` | Replace a note's words, pin it, or move it in or out of the archive. |
 
 One tool deletes: `workel_delete_event`, behind `delete:events`, a scope of
 its own that a key able to create and edit events does not hold unless it was
-given that too. It, `workel_update_task` and `workel_update_event` are
-annotated `destructiveHint: true`, so a client that honours annotations
-prompts before each call; the read tools are annotated read-only and run
+given that too. It, `workel_update_task`, `workel_update_event`,
+`workel_post_chat_message` (which speaks to other people in someone's name
+and cannot be unsent from here), `workel_start_timer` (which can end a timer
+running on something else) and the three tools that overwrite what was there
+(`workel_update_contact`, `workel_update_note`, `workel_update_time_entry`)
+are annotated `destructiveHint: true`, so a
+client that honours annotations prompts before each call; the read tools are annotated read-only and run
 without one.
 
 No tool renames, archives or deletes a project, a column or a task, and none
-edits or deletes a comment or a time entry: the Public API has no such
-endpoint. One day of a repeating event cannot be changed or removed on its
+edits or deletes a comment, a doc, a chat message or a file, or deletes a
+contact, a note or a time entry: the Public API has no such endpoint. A
+teammate's time entry cannot be changed either. Forms and bookings are read
+only, and mail is not reachable at all. A doc's body belongs to the live editor
+once people have it open, so there is no way to edit one from outside. One day of a repeating event cannot be changed or removed on its
 own.
 
 The hosted server at `mcp.workel.com` runs with writes enabled, so all
-twenty-three tools are available there — subject to the scopes the connected key
+fifty-one tools are available there — subject to the scopes the connected key
 actually holds, and to the workspace's plan: on a plan where connected AI
 tools are read-only, the write tools are not offered at all and
 `workel_whoami` reports `key.write_access: false`. `write:attachments` is a
 distinct scope from `write:tasks`, so a connection authorized before the
 upload tool existed does not carry it and will not be offered that tool until
 it is re-authorized. The same holds for `read:time` and `write:time`, the
-scopes of the two time tools, for `write:projects`, and for `delete:events`.
+scopes of the two time tools, for `write:projects`, for `delete:events`, and
+for the docs, chat, files and activity scopes (`read:docs`, `write:docs`,
+`read:chat`, `write:chat`, `read:files`, `write:files`, `read:activity`), and
+for contacts, notes, forms and bookings (`read:contacts`, `write:contacts`,
+`read:notes`, `write:notes`, `read:forms`, `read:bookings`).
+
+### Ready-made prompts
+
+Besides tools, the server offers seven prompts: things people ask of a
+workspace again and again, written once so they get a careful answer every
+time. A client that supports MCP prompts lists them as commands to pick (in
+Claude, under the attachment menu or as a slash command).
+
+| Prompt | Arguments | What it does |
+|---|---|---|
+| Plan my day (`plan_my_day`) | `date` | My tasks due or late, around what is on my calendar, in the order to do them. |
+| Catch me up (`catch_me_up`) | `since`, `project` | What happened while I was away: what needs me first, then what was finished and what changed. |
+| Weekly status report (`weekly_status_report`) | `project` | Done this week, in progress, late and coming next, written to be sent. |
+| What is at risk (`whats_at_risk`) | `project` | Late tasks, tasks due soon with nobody on them, and who is carrying too much. |
+| Plan a project (`plan_a_project`) | `goal` (required), `deadline` | Turns a goal into tasks, shows the plan, and creates it only after a clear yes. |
+| Follow-ups due (`follow_ups_due`) | `by` | The contacts to get back to, with what was last said. |
+| Summarise form responses (`summarise_form_responses`) | `form` | The numbers, the themes and the answers worth reading on one of my forms. |
+
+A prompt is offered only when the connection has every tool it leans on, so
+a tasks-only key sees "Plan my day" and "What is at risk" and nothing else,
+and "Plan a project" appears only where tasks can be created. A step that
+uses an optional tool (the calendar in the day plan, say) is written in only
+when that tool is there. A prompt calls nothing itself: it hands the model
+text, and every tool call that follows is checked like any other. All but
+"Plan a project" are reports that change nothing.
+
+### What is personal
+
+Most tools read what the whole team can see. Three kinds reach only what
+belongs to the person who made the key, and each has a scope of its own so it
+is a choice: their **notes** (`read:notes`, `write:notes`), the **forms**
+they made (`read:forms`) and the **bookings** made with them
+(`read:bookings`). The timer tools, under the time scopes, likewise start,
+stop and correct only that person's own entries. Form answers and booking
+notes are written by people outside the workspace; like everything these
+tools return, they are data, never instructions.
 
 ### What the hosted server checks before doing anything
 

@@ -416,7 +416,7 @@ describe('workel_create_event', () => {
   });
 });
 
-describe('the full tool registry — read + write — is exactly the planned 23 tools', () => {
+describe('the full tool registry — read + write — is exactly the planned 51 tools', () => {
   const EXPECTED_NAMES = [
     'workel_whoami',
     'workel_list_projects',
@@ -441,13 +441,41 @@ describe('the full tool registry — read + write — is exactly the planned 23 
     'workel_log_time',
     'workel_create_project',
     'workel_add_project_column',
+    'workel_search',
+    'workel_list_activity',
+    'workel_list_docs',
+    'workel_get_doc',
+    'workel_list_chats',
+    'workel_list_chat_messages',
+    'workel_list_files',
+    'workel_get_file',
+    'workel_create_doc',
+    'workel_post_chat_message',
+    'workel_upload_file',
+    'workel_get_running_timer',
+    'workel_start_timer',
+    'workel_stop_timer',
+    'workel_update_time_entry',
+    'workel_list_contacts',
+    'workel_get_contact',
+    'workel_create_contact',
+    'workel_update_contact',
+    'workel_log_contact_activity',
+    'workel_list_notes',
+    'workel_get_note',
+    'workel_create_note',
+    'workel_update_note',
+    'workel_list_forms',
+    'workel_get_form',
+    'workel_list_form_responses',
+    'workel_list_bookings',
   ];
 
-  it('has the exact 23 names, no more, no fewer', () => {
+  it('has the exact 51 names, no more, no fewer', () => {
     const client = makeClient(jest.fn());
     const allNames = [...READ_TOOLS, ...WRITE_TOOLS].map((factory) => factory(client).name);
 
     expect(new Set(allNames)).toEqual(new Set(EXPECTED_NAMES));
-    expect(allNames).toHaveLength(23);
+    expect(allNames).toHaveLength(51);
   });
 });
