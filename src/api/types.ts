@@ -538,3 +538,97 @@ export interface WireSearchResponse {
   data: WireSearchResult[];
   meta: { searched: string[]; not_searched: string[] };
 }
+
+// ---------------------------------------------------------------------------
+// Contacts (`read:contacts` / `write:contacts`)
+//
+// Only contacts shared with the whole workspace. `notes` and `history` are
+// present on one contact, never in a list.
+// spec: backend/services/laravel-backend/app/Http/Resources/PublicApi/V1/ContactResource.php
+// ---------------------------------------------------------------------------
+
+export interface WireContactEntry {
+  label?: string | null;
+  value: string;
+}
+
+export interface WireContactActivity {
+  id: string;
+  contact_id: string;
+  kind: string;
+  body: string | null;
+  happened_at: string | null;
+  author: WirePerson | null;
+  created_at: string | null;
+}
+
+export interface WireContact {
+  id: string;
+  name: string;
+  first_name: string;
+  last_name: string | null;
+  job_title: string | null;
+  company: { id: string; name: string } | null;
+  emails: WireContactEntry[];
+  phones: WireContactEntry[];
+  tags: string[];
+  owner: WirePerson | null;
+  last_contact: { at: string; by: WirePerson | null } | null;
+  follow_up: { on: string; note: string | null } | null;
+  notes?: string | null;
+  history?: WireContactActivity[];
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+// Notes (`read:notes` / `write:notes`): the key creator's own, nobody else's.
+// spec: .../PublicApi/V1/NoteResource.php
+export interface WireNote {
+  id: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  archived: boolean;
+  remind_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+// Forms (`read:forms`): the forms the key's creator made. `questions` is
+// present on one form, never in a list.
+// spec: .../PublicApi/V1/FormResource.php and FormsController::responses
+export interface WireForm {
+  id: string;
+  title: string;
+  description: string | null;
+  status: string;
+  response_count: number;
+  last_response_at: string | null;
+  questions?: { id: string; label: string; type: string; required: boolean }[];
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface WireFormResponse {
+  id: string;
+  form_id: string;
+  respondent: { name: string | null; email: string | null };
+  answers: { question_id: string; question: string; type: string; answer: string; file_url?: string }[];
+  submitted_at: string | null;
+}
+
+// Bookings (`read:bookings`): the ones whose host is the key's creator.
+// spec: .../PublicApi/V1/BookingResource.php
+export interface WireBooking {
+  id: string;
+  status: string;
+  type: { id: string; title: string; duration_minutes: number } | null;
+  starts_at: string | null;
+  ends_at: string | null;
+  guest: { name: string; email: string; time_zone: string | null };
+  note: string | null;
+  event_id: string | null;
+  cancelled_by: string | null;
+  cancel_reason: string | null;
+  created_at: string | null;
+}
