@@ -22,7 +22,7 @@ describe('WRITE_TOOLS registry', () => {
   // The exhaustive list matters more than its length: a tool that mutates
   // workspace data but is missing here would never pass through the D5
   // double opt-in, so it would register on a read-only install.
-  it('contains exactly the eleven write tools — no more, no fewer', () => {
+  it('contains exactly the fourteen write tools — no more, no fewer', () => {
     const names = WRITE_TOOLS.map((factory) => factory(fakeClient()).name);
 
     expect(new Set(names)).toEqual(
@@ -38,9 +38,12 @@ describe('WRITE_TOOLS registry', () => {
         'workel_log_time',
         'workel_create_project',
         'workel_add_project_column',
+        'workel_create_doc',
+        'workel_post_chat_message',
+        'workel_upload_file',
       ])
     );
-    expect(names).toHaveLength(11);
+    expect(names).toHaveLength(14);
   });
 
   it('every write tool declares the scope of its endpoint, never a read:* one', () => {
@@ -57,6 +60,9 @@ describe('WRITE_TOOLS registry', () => {
       workel_log_time: 'write:time',
       workel_create_project: 'write:projects',
       workel_add_project_column: 'write:projects',
+      workel_create_doc: 'write:docs',
+      workel_post_chat_message: 'write:chat',
+      workel_upload_file: 'write:files',
     };
 
     for (const factory of WRITE_TOOLS) {

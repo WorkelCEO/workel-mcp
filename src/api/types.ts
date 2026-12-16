@@ -455,3 +455,86 @@ export interface WireTaskBatchResult {
   data: WireTask[];
   errors: { index: number; message: string }[];
 }
+
+// ─── Docs, project chat, project files, activity, search (2026-12-16) ────
+
+/** A person as these endpoints give one: never an email or a picture. */
+export interface WirePerson {
+  id: string;
+  name: string;
+}
+
+export interface WireDoc {
+  id: string;
+  name: string;
+  description: string | null;
+  project_id: string | null;
+  created_by: string | null;
+  /** On `GET /docs/{id}` and the create response only. */
+  text?: string;
+  url: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface WireChat {
+  id: string;
+  name: string | null;
+  project_id: string;
+  updated_at: string | null;
+}
+
+export interface WireChatMessage {
+  id: string;
+  chat_id: string;
+  author: WirePerson | null;
+  text: string;
+  attachments: { id: string; name: string | null; type: string | null; size: number | null }[];
+  reply_to_message_id: string | null;
+  thread_root_id: string | null;
+  edited: boolean;
+  created_at: string | null;
+}
+
+export interface WireFile {
+  id: string;
+  name: string | null;
+  type: string | null;
+  size: number | null;
+  project_id: string | null;
+  folder_id: string | null;
+  url: string | null;
+  uploaded_by: WirePerson | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface WireFileText {
+  id: string;
+  name: string | null;
+  readable: boolean;
+  text: string | null;
+  truncated: boolean;
+}
+
+export interface WireActivity {
+  id: string;
+  action: string | null;
+  actor: WirePerson | null;
+  subject: { type: 'task' | 'comment' | 'project'; id: string } | null;
+  occurred_at: string | null;
+}
+
+export interface WireSearchResult {
+  type: 'project' | 'task' | 'doc' | 'file';
+  id: string;
+  title: string | null;
+  project_id: string | null;
+  url: string | null;
+  updated_at: string | null;
+}
+
+export interface WireSearchResponse {
+  data: WireSearchResult[];
+  meta: { searched: string[]; not_searched: string[] };
+}

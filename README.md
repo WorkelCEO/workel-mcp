@@ -71,8 +71,9 @@ Developers** and mint a **new** API key just for this purpose — don't reuse
 a key another integration already holds. Minting a key requires an owner or
 admin role. Grant it only the `read:*` scopes the tools in this release
 actually use (`read:projects`, `read:tasks`, `read:members`, `read:events`,
-`read:time` —
-see [Tools](#tools) below); leave every `write:*` scope unchecked unless you
+`read:time`, `read:docs`, `read:chat`, `read:files`, `read:activity` —
+see [Tools](#tools) below; leave out any kind you do not want an assistant
+to read, chat above all); leave every `write:*` scope unchecked unless you
 have deliberately decided to let an agent create and edit things in your
 workspace on its own. Use one key per machine or agent, name it so you
 remember what it's for later, and if a machine is retired or a client is
@@ -175,10 +176,18 @@ include the scope listed. List tools return 25 results per call by default
 | `workel_list_events` | `read:events` | List events on the workspace and any of its visible projects, with the days each covers (`date` to `end_day`), whether it is all day, and who is invited. `from`/`to` compare with the day an event starts. |
 | `workel_find_free_time` | `read:events` | Find when a set of members are all free: their busy intervals over a window of up to 8 days, each one's time zone and working hours, and the gaps long enough for the meeting. Only *when* someone is busy, never what with. |
 | `workel_list_time_entries` | `read:time` | List time tracked on tasks — who tracked how long on what — filterable by task, project, person and a `from`/`to` window (`to` is exclusive). A running timer appears with `running: true`. |
+| `workel_search` | any of `read:projects`, `read:tasks`, `read:docs`, `read:files` | Search the workspace by words: projects and tasks by title, docs by title or body, files by name or the words inside. It looks only in the kinds the key may read, and lists the rest as `not_searched`. |
+| `workel_list_activity` | `read:activity` | The workspace's feed, newest first: who did what to tasks, their comments and projects, filterable by project, person (`actor_id: "me"`) and a `since`/`until` window. Docs, files, events and chat are not in it. |
+| `workel_list_docs` | `read:docs` | List docs shared with the team, by project or by words in the title or body. Private docs are never listed. |
+| `workel_get_doc` | `read:docs` | Read one doc: its words as `text`, close to Markdown. |
+| `workel_list_chats` | `read:chat` | List project chats the key's creator is in. Direct messages, private groups and the team chat are never available. |
+| `workel_list_chat_messages` | `read:chat` | Read a project chat, newest first, with a `since`/`until` window. |
+| `workel_list_files` | `read:files` | List files shared in projects, by project, folder, or words in the name or inside the file. Private files and chat attachments are never listed. |
+| `workel_get_file` | `read:files` | One file's details, download link and the words inside it (PDF, Word, Excel, PowerPoint, CSV, text). A picture or a scan is reported as `readable: false`, not guessed at. |
 
 ### Write tools
 
-Eleven, and they register only when **both** gates pass: the key carries the
+Fourteen, and they register only when **both** gates pass: the key carries the
 tool's scope (`write:*`, or `delete:events`) **and** `WORKEL_ENABLE_WRITES=true` is set. Either
 one alone registers nothing, so a read-only install never sees them.
 
@@ -195,28 +204,35 @@ one alone registers nothing, so a read-only install never sees them.
 | `workel_log_time` | `write:time` | Log time already spent on a task, as the key's owner: `duration_minutes`, an optional `started_at` (defaults to ending now), `note` and `billable`. There is no live start/stop timer over the API. |
 | `workel_create_project` | `write:projects` | Create a project (public to the workspace) with a unique `name` and an optional `description`. It starts with To Do, In Progress and Completed columns. Refused at the plan's project limit, or when the key's owner may not create projects. |
 | `workel_add_project_column` | `write:projects` | Add a column to the end of a project's board; returns its id for use as a task's `column_id`. |
+| `workel_create_doc` | `write:docs` | Create a doc shared with the team, its body written from Markdown, in a project or on the workspace. A doc cannot be changed afterwards with these tools. |
+| `workel_post_chat_message` | `write:chat` | Post plain text to a project chat **as the key's creator**: everyone in the chat is notified and sees that person's name. No mentions, files, replies or threads. |
+| `workel_upload_file` | `write:files` | Add a file to a project's files by passing its **content**, into the project's root folder or a `folder_id`. The same storage and file-type rules as task attachments. |
 
 One tool deletes: `workel_delete_event`, behind `delete:events`, a scope of
 its own that a key able to create and edit events does not hold unless it was
-given that too. It, `workel_update_task` and `workel_update_event` are
-annotated `destructiveHint: true`, so a client that honours annotations
-prompts before each call; the read tools are annotated read-only and run
+given that too. It, `workel_update_task`, `workel_update_event` and
+`workel_post_chat_message` (which speaks to other people in someone's name
+and cannot be unsent from here) are annotated `destructiveHint: true`, so a
+client that honours annotations prompts before each call; the read tools are annotated read-only and run
 without one.
 
 No tool renames, archives or deletes a project, a column or a task, and none
-edits or deletes a comment or a time entry: the Public API has no such
-endpoint. One day of a repeating event cannot be changed or removed on its
+edits or deletes a comment, a time entry, a doc, a chat message or a file:
+the Public API has no such endpoint. A doc's body belongs to the live editor
+once people have it open, so there is no way to edit one from outside. One day of a repeating event cannot be changed or removed on its
 own.
 
 The hosted server at `mcp.workel.com` runs with writes enabled, so all
-twenty-three tools are available there — subject to the scopes the connected key
+thirty-four tools are available there — subject to the scopes the connected key
 actually holds, and to the workspace's plan: on a plan where connected AI
 tools are read-only, the write tools are not offered at all and
 `workel_whoami` reports `key.write_access: false`. `write:attachments` is a
 distinct scope from `write:tasks`, so a connection authorized before the
 upload tool existed does not carry it and will not be offered that tool until
 it is re-authorized. The same holds for `read:time` and `write:time`, the
-scopes of the two time tools, for `write:projects`, and for `delete:events`.
+scopes of the two time tools, for `write:projects`, for `delete:events`, and
+for the docs, chat, files and activity scopes (`read:docs`, `write:docs`,
+`read:chat`, `write:chat`, `read:files`, `write:files`, `read:activity`).
 
 ### What the hosted server checks before doing anything
 

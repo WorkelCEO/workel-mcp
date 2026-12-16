@@ -44,6 +44,9 @@ import { workelLogTime } from './logTime';
 import { workelAddProjectColumn, workelCreateProject } from './createProject';
 import { workelCreateTasks } from './createTasks';
 import { workelDeleteEvent, workelUpdateEvent } from './changeEvent';
+import { workelCreateDoc } from './workel_docs';
+import { workelPostChatMessage } from './workel_chat';
+import { workelUploadFile } from './workel_files';
 import type { ToolFactory } from './defineTool';
 
 /**
@@ -69,6 +72,9 @@ export const WRITE_TOOLS: ToolFactory[] = [
   workelLogTime,
   workelCreateProject,
   workelAddProjectColumn,
+  workelCreateDoc,
+  workelPostChatMessage,
+  workelUploadFile,
 ];
 
 /**

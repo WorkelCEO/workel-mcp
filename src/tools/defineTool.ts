@@ -60,6 +60,12 @@ export interface ToolDescriptor {
    * always registers.
    */
   scope?: string;
+  /**
+   * For a tool with no single scope of its own: it is offered when the key
+   * holds AT LEAST ONE of these (workel_search looks only where the key may
+   * read, and is pointless with none of them). Not combined with `scope`.
+   */
+  anyScope?: string[];
 }
 
 /**
@@ -78,4 +84,16 @@ export type ToolFactory = (client: WorkelApiClient) => ToolDescriptor;
  */
 export function defineTool(descriptor: ToolDescriptor): ToolDescriptor {
   return descriptor;
+}
+
+/**
+ * Whether a key holding `scopes` may be offered this tool. The ONE
+ * definition: `buildServer` registers by it and `boot` / `doctor` report by
+ * it, so what is reported can never drift from what is registered.
+ */
+export function toolPermitted(descriptor: ToolDescriptor, scopes: string[]): boolean {
+  if (descriptor.anyScope !== undefined) {
+    return descriptor.anyScope.some((scope) => scopes.includes(scope));
+  }
+  return descriptor.scope === undefined || scopes.includes(descriptor.scope);
 }

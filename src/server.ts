@@ -18,7 +18,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult, ToolAnnotations as SdkToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { ZodTypeAny } from 'zod';
 import type { WorkelApiClient } from './api/client';
-import type { ToolDescriptor, ToolFactory, ToolResult } from './tools/defineTool';
+import { toolPermitted, type ToolDescriptor, type ToolFactory, type ToolResult } from './tools/defineTool';
 import { z } from 'zod';
 import { createWorkspaceRegistry, type WorkspaceRegistry } from './workspaces';
 import { redact } from './api/redact';
@@ -45,7 +45,7 @@ const SERVER_NAME = 'workel';
 const SERVER_VERSION = VERSION;
 
 function isPermitted(descriptor: ToolDescriptor, caps: ServerCaps): boolean {
-  return descriptor.scope === undefined || caps.scopes.includes(descriptor.scope);
+  return toolPermitted(descriptor, caps.scopes);
 }
 
 /**
@@ -196,6 +196,14 @@ export function buildWorkspaceServer(
               `The API key for workspace "${entry.label}" does not carry the "${sample.scope}" scope, ` +
                 `so ${sample.name} cannot be used there. Grant that scope to the key in ` +
                 'Workel Settings → Developers, or target a workspace whose key already has it.'
+            );
+          }
+
+          if (sample.anyScope !== undefined && !sample.anyScope.some((scope) => entry.scopes.includes(scope))) {
+            throw new Error(
+              `The API key for workspace "${entry.label}" carries none of ${sample.anyScope.join(', ')}, ` +
+                `so ${sample.name} cannot be used there. Grant one of those scopes to the key in ` +
+                'Workel Settings → Developers, or target a workspace whose key already has one.'
             );
           }
 

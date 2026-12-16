@@ -59,6 +59,21 @@ describe('buildServer: caps-based registration', () => {
     expect(registeredToolNames(server).sort()).toEqual(['readTool', 'unscopedTool']);
   });
 
+  it('registers an "any of these scopes" tool when the caps hold one of them, and not otherwise', () => {
+    const anyTool: ToolFactory = () =>
+      defineTool({
+        name: 'anyTool',
+        description: 'fake tool anyTool',
+        inputSchema: {},
+        anyScope: ['read:tasks', 'read:docs'],
+        handler: async () => ({ content: [{ type: 'text', text: 'ok' }] }),
+      });
+
+    expect(registeredToolNames(buildServer(fakeClient(), { scopes: ['read:docs'] }, [anyTool]))).toEqual(['anyTool']);
+    expect(registeredToolNames(buildServer(fakeClient(), { scopes: ['read:events'] }, [anyTool]))).toEqual([]);
+    expect(registeredToolNames(buildServer(fakeClient(), { scopes: [] }, [anyTool]))).toEqual([]);
+  });
+
   it('registers nothing when caps carry no scopes and every tool declares one', () => {
     const readTool = makeFactory('readTool', 'read:tasks');
     const writeTool = makeFactory('writeTool', 'write:tasks');

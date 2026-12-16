@@ -22,6 +22,10 @@ import { workelListTaskActivity } from './workel_task_activity';
 import { workelListEvents } from './workel_events';
 import { workelListTimeEntries } from './workel_time_entries';
 import { workelFindFreeTime } from './workel_free_time';
+import { workelGetDoc, workelListDocs } from './workel_docs';
+import { workelListChatMessages, workelListChats } from './workel_chat';
+import { workelGetFile, workelListFiles } from './workel_files';
+import { workelListActivity, workelSearch } from './workel_activity_search';
 
 export const READ_TOOLS: ToolFactory[] = [
   workelWhoami,
@@ -36,6 +40,14 @@ export const READ_TOOLS: ToolFactory[] = [
   workelListEvents,
   workelFindFreeTime,
   workelListTimeEntries,
+  workelSearch,
+  workelListActivity,
+  workelListDocs,
+  workelGetDoc,
+  workelListChats,
+  workelListChatMessages,
+  workelListFiles,
+  workelGetFile,
 ];
 
 export * from './conventions';

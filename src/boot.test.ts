@@ -12,7 +12,7 @@ import type { FetchLike } from './api/client';
 
 const API_KEY = 'wk_test_boot_key_0123456789';
 const ALL_READ_SCOPES = ['read:projects', 'read:tasks', 'read:members', 'read:events'];
-const ALL_ELEVEN_TOOLS = [
+const FOUR_SCOPE_TOOLS = [
   'workel_whoami',
   'workel_list_projects',
   'workel_get_project',
@@ -24,10 +24,22 @@ const ALL_ELEVEN_TOOLS = [
   'workel_list_members',
   'workel_list_events',
   'workel_find_free_time',
+  // No scope of its own: any one of read:projects, read:tasks, read:docs, read:files offers it.
+  'workel_search',
 ].sort();
 // With the startup check skipped there are no scopes to filter by, so every
 // read tool registers, including the ones the four scopes above do not reach.
-const EVERY_READ_TOOL = [...ALL_ELEVEN_TOOLS, 'workel_list_time_entries'].sort();
+const EVERY_READ_TOOL = [
+  ...FOUR_SCOPE_TOOLS,
+  'workel_list_time_entries',
+  'workel_list_activity',
+  'workel_list_docs',
+  'workel_get_doc',
+  'workel_list_chats',
+  'workel_list_chat_messages',
+  'workel_list_files',
+  'workel_get_file',
+].sort();
 
 function jsonResponse(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), { status, headers });
@@ -139,7 +151,7 @@ describe('boot: happy path', () => {
     expect(exit).not.toHaveBeenCalled();
     expect(result).toBeDefined();
     expect(result!.server).toBeInstanceOf(McpServer);
-    expect(result!.toolNames.sort()).toEqual(ALL_ELEVEN_TOOLS);
+    expect(result!.toolNames.sort()).toEqual(FOUR_SCOPE_TOOLS);
 
     expect(stderr).toHaveBeenCalledTimes(1);
     const line = stderr.mock.calls[0][0] as string;
@@ -153,7 +165,7 @@ describe('boot: happy path', () => {
     for (const scope of ALL_READ_SCOPES) {
       expect(line).toContain(scope);
     }
-    for (const name of ALL_ELEVEN_TOOLS) {
+    for (const name of FOUR_SCOPE_TOOLS) {
       expect(line).toContain(name);
     }
     expect(stdout).not.toHaveBeenCalled();
@@ -161,14 +173,14 @@ describe('boot: happy path', () => {
 });
 
 describe('boot: scope-gated tool registration', () => {
-  it('registers workel_whoami plus exactly the three project/column tools when the key carries only read:projects — the other six are absent', async () => {
+  it('registers workel_whoami, the three project/column tools and workel_search when the key carries only read:projects — the rest are absent', async () => {
     const fetchMock = jest.fn().mockResolvedValue(jsonResponse(200, meResponseBody({ scopes: ['read:projects'] })));
     const { deps, stdout } = makeHarness({ WORKEL_API_KEY: API_KEY }, fetchMock);
 
     const result = await boot(deps);
 
     expect(result!.toolNames.sort()).toEqual(
-      ['workel_whoami', 'workel_list_projects', 'workel_get_project', 'workel_list_project_columns'].sort()
+      ['workel_whoami', 'workel_list_projects', 'workel_get_project', 'workel_list_project_columns', 'workel_search'].sort()
     );
     for (const absent of ['workel_list_tasks', 'workel_get_task', 'workel_list_task_comments', 'workel_list_task_activity', 'workel_list_members', 'workel_list_events']) {
       expect(result!.toolNames).not.toContain(absent);
@@ -176,16 +188,16 @@ describe('boot: scope-gated tool registration', () => {
     expect(stdout).not.toHaveBeenCalled();
   });
 
-  it('registers all eleven tools when the key carries all four read scopes', async () => {
+  it('registers all twelve tools when the key carries all four read scopes', async () => {
     const fetchMock = jest.fn().mockResolvedValue(jsonResponse(200, meResponseBody({ scopes: ALL_READ_SCOPES })));
     const { deps } = makeHarness({ WORKEL_API_KEY: API_KEY }, fetchMock);
 
     const result = await boot(deps);
 
-    expect(result!.toolNames.sort()).toEqual(ALL_ELEVEN_TOOLS);
+    expect(result!.toolNames.sort()).toEqual(FOUR_SCOPE_TOOLS);
   });
 
-  it('still registers exactly eleven tools when the key ALSO carries write:tasks — a write scope alone registers no write tool', async () => {
+  it('still registers exactly twelve tools when the key ALSO carries write:tasks — a write scope alone registers no write tool', async () => {
     const fetchMock = jest
       .fn()
       .mockResolvedValue(jsonResponse(200, meResponseBody({ scopes: [...ALL_READ_SCOPES, 'write:tasks'] })));
@@ -193,7 +205,7 @@ describe('boot: scope-gated tool registration', () => {
 
     const result = await boot(deps);
 
-    expect(result!.toolNames.sort()).toEqual(ALL_ELEVEN_TOOLS);
+    expect(result!.toolNames.sort()).toEqual(FOUR_SCOPE_TOOLS);
   });
 
   it('registers only workel_whoami when the key carries no scopes at all', async () => {
