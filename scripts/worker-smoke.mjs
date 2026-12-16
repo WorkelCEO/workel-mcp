@@ -185,6 +185,27 @@ async function main() {
     const calledText = await called.text();
     check('a tool call reaches the API and returns its data', called.status === 200 && calledText.includes('Smoke project'), calledText.slice(0, 300));
 
+    const promptList = await rpc({ jsonrpc: '2.0', id: 4, method: 'prompts/list' }, good);
+    const promptListText = await promptList.text();
+    const promptNames = [...promptListText.matchAll(/"name":"([a-z_]+)"/g)].map((match) => match[1]);
+    check(
+      'prompts/list offers the prompts whose tools the key has, and no other',
+      promptList.status === 200 &&
+        promptNames.includes('plan_my_day') &&
+        promptNames.includes('plan_a_project') &&
+        !promptNames.includes('catch_me_up') &&
+        !promptNames.includes('follow_ups_due'),
+      promptListText.slice(0, 400)
+    );
+
+    const prompt = await rpc({ jsonrpc: '2.0', id: 5, method: 'prompts/get', params: { name: 'plan_my_day', arguments: {} } }, good);
+    const promptText = await prompt.text();
+    check(
+      'prompts/get returns the text, without steps for tools the key lacks',
+      prompt.status === 200 && promptText.includes('Plan my day in Workel') && !promptText.includes('calendar events'),
+      promptText.slice(0, 300)
+    );
+
     const meCalls = upstreamCalls.filter((call) => call.path === '/api/public/v1/me' && call.authorization === `Bearer ${GOOD_BEARER}`);
     check('the bearer is verified once, not once per request', meCalls.length === 1, `saw ${meCalls.length}`);
     // Local workerd reports no caller address, so nothing is forwarded here;
