@@ -21,6 +21,15 @@ import { workelListTaskComments } from './workel_task_comments';
 import { workelListTaskActivity } from './workel_task_activity';
 import { workelListEvents } from './workel_events';
 import { workelListTimeEntries } from './workel_time_entries';
+import { workelFindFreeTime } from './workel_free_time';
+import { workelGetDoc, workelListDocs } from './workel_docs';
+import { workelListChatMessages, workelListChats } from './workel_chat';
+import { workelGetFile, workelListFiles } from './workel_files';
+import { workelListActivity, workelSearch } from './workel_activity_search';
+import { workelGetContact, workelListContacts } from './workel_contacts';
+import { workelGetNote, workelListNotes } from './workel_notes';
+import { workelGetRunningTimer } from './workel_timer';
+import { workelGetForm, workelListBookings, workelListFormResponses, workelListForms } from './workel_forms_bookings';
 
 export const READ_TOOLS: ToolFactory[] = [
   workelWhoami,
@@ -33,7 +42,25 @@ export const READ_TOOLS: ToolFactory[] = [
   workelListTaskComments,
   workelListTaskActivity,
   workelListEvents,
+  workelFindFreeTime,
   workelListTimeEntries,
+  workelGetRunningTimer,
+  workelSearch,
+  workelListActivity,
+  workelListDocs,
+  workelGetDoc,
+  workelListChats,
+  workelListChatMessages,
+  workelListFiles,
+  workelGetFile,
+  workelListContacts,
+  workelGetContact,
+  workelListNotes,
+  workelGetNote,
+  workelListForms,
+  workelGetForm,
+  workelListFormResponses,
+  workelListBookings,
 ];
 
 export * from './conventions';

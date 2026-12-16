@@ -28,7 +28,7 @@ describe('server.ts has no direct environment or stdio access', () => {
 });
 
 function fakeClient(): WorkelApiClient {
-  return { get: jest.fn(), post: jest.fn(), postFile: jest.fn(), patch: jest.fn() };
+  return { get: jest.fn(), post: jest.fn(), postFile: jest.fn(), patch: jest.fn(), delete: jest.fn() };
 }
 
 /** Reads the tool names `buildServer` actually registered, straight off the constructed server. */
@@ -57,6 +57,21 @@ describe('buildServer: caps-based registration', () => {
     const server = buildServer(fakeClient(), caps, [readTool, writeTool, unscopedTool]);
 
     expect(registeredToolNames(server).sort()).toEqual(['readTool', 'unscopedTool']);
+  });
+
+  it('registers an "any of these scopes" tool when the caps hold one of them, and not otherwise', () => {
+    const anyTool: ToolFactory = () =>
+      defineTool({
+        name: 'anyTool',
+        description: 'fake tool anyTool',
+        inputSchema: {},
+        anyScope: ['read:tasks', 'read:docs'],
+        handler: async () => ({ content: [{ type: 'text', text: 'ok' }] }),
+      });
+
+    expect(registeredToolNames(buildServer(fakeClient(), { scopes: ['read:docs'] }, [anyTool]))).toEqual(['anyTool']);
+    expect(registeredToolNames(buildServer(fakeClient(), { scopes: ['read:events'] }, [anyTool]))).toEqual([]);
+    expect(registeredToolNames(buildServer(fakeClient(), { scopes: [] }, [anyTool]))).toEqual([]);
   });
 
   it('registers nothing when caps carry no scopes and every tool declares one', () => {

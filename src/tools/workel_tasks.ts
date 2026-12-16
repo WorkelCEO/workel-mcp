@@ -14,8 +14,10 @@
  *   task due exactly on that date is not returned by either).
  * - `updated_since` compares with `>=` — i.e. updated_since is INCLUSIVE (a
  *   task updated exactly at that instant IS returned).
- * - There is no text search filter on this endpoint at all — no `q`, no
- *   title/description match of any kind.
+ * - `query` is sent as `q`: words in the TITLE only, any case. It does not
+ *   look in descriptions or comments.
+ * - `assignee_id` takes a member id, or the word `me` for the person the
+ *   connection acts as (`user` in workel_whoami).
  */
 
 import { z } from 'zod';
@@ -27,18 +29,25 @@ import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema, 
 
 const SCOPE = 'read:tasks';
 
+const PRIORITY_VALUES = ['low', 'medium', 'high', 'urgent', 'none'] as const;
+
 
 const LIST_DESCRIPTION =
-  'List tasks, optionally narrowed by project_id, column_id, completed, due date and update time. ' +
+  'List tasks, optionally narrowed by words in the title (query), who it is assigned to ' +
+  '(assignee_id: a member id, or "me" for the person this connection acts as), priority, ' +
+  'project_id, column_id, completed, due date and update time. For "what is on my plate" use ' +
+  'assignee_id "me" with completed false. query matches the TITLE only, in any case. ' +
+  'parent_task_id lists that task\'s subtasks. ' +
   'due_before and due_after are EXCLUSIVE (YYYY-MM-DD; a task due exactly on the date matches ' +
   'neither); updated_since is INCLUSIVE (a date, or a date-time with an offset such as ' +
-  '2026-01-31T09:00:00Z). There is no text search: narrow by the filters, or page and read the ' +
-  'titles. description, cover image and attachments are left out here; workel_get_task returns them. ' +
+  '2026-01-31T09:00:00Z). Each task carries url (its page in Workel: give it to the person as a ' +
+  'link), recurrence (how it repeats, or null), parent_task_id and subtask_count. ' +
+  'description, cover image and attachments are left out here; workel_get_task returns them. ' +
   PAGINATION_NOTE + ' ' +
   UNTRUSTED_CONTENT_NOTE;
 
 const GET_DESCRIPTION =
-  'Fetch one task by id in full: everything the list shows plus its description (truncated when ' +
+  'Fetch one task by id in full: everything the list shows (including url, its page in Workel) plus its description (truncated when ' +
   'very long), cover_image (null when none) and attachments (each with a download url, size and ' +
   'uploader). For its history call workel_list_task_activity; for its discussion, ' +
   'workel_list_task_comments. ' +
@@ -54,6 +63,10 @@ interface ListTasksArgs {
   due_before?: string;
   due_after?: string;
   updated_since?: string;
+  query?: string;
+  assignee_id?: string;
+  priority?: (typeof PRIORITY_VALUES)[number];
+  parent_task_id?: string;
 }
 
 export const workelListTasks: ToolFactory = (client) =>
@@ -79,6 +92,14 @@ export const workelListTasks: ToolFactory = (client) =>
       // Same reason: an unparseable updated_since came back as the whole,
       // unfiltered list, which a caller reads as "all of these changed".
       updated_since: isoDateOrDateTimeSchema.optional(),
+      // Sent as `q`. The server caps it at 200 characters; refusing a longer
+      // one here says so instead of searching for a silently cut string.
+      query: z.string().min(1).max(200).optional(),
+      assignee_id: z.string().min(1).optional(),
+      // The server ignores a priority it does not know, which would come
+      // back as every task: only the five real values get through.
+      priority: z.enum(PRIORITY_VALUES).optional(),
+      parent_task_id: z.string().min(1).optional(),
     },
     annotations: { ...READ_ANNOTATIONS, title: 'List tasks' },
     scope: SCOPE,
@@ -92,6 +113,10 @@ export const workelListTasks: ToolFactory = (client) =>
         due_before: dueBefore,
         due_after: dueAfter,
         updated_since: updatedSince,
+        query,
+        assignee_id: assigneeId,
+        priority,
+        parent_task_id: parentTaskId,
       } = args as unknown as ListTasksArgs;
 
       const result = await client.get<WireCursorPage<WireTask>>('/tasks', {
@@ -103,6 +128,10 @@ export const workelListTasks: ToolFactory = (client) =>
         due_before: dueBefore,
         due_after: dueAfter,
         updated_since: updatedSince,
+        q: query,
+        assignee_id: assigneeId,
+        priority,
+        parent_task_id: parentTaskId,
       });
       const items = result.data.data.map((task) =>
         omitLongText(mapTaskFromWire(task) as unknown as Record<string, unknown>)

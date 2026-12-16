@@ -41,6 +41,7 @@ import type {
   Project,
   ProjectColumn,
   Task,
+  TaskRecurrence,
   TaskComment,
   TaskCommentAuthor,
   TimeEntry,
@@ -87,6 +88,10 @@ export interface CreateTaskInput {
   due_date?: string | null;
   due_time?: string | null;
   assignee_ids?: string[] | null;
+  start_date?: string | null;
+  recurrence?: TaskRecurrence | null;
+  recurrence_interval?: number | null;
+  parent_task_id?: string | null;
 }
 
 export interface WireCreateTaskRequest {
@@ -99,6 +104,10 @@ export interface WireCreateTaskRequest {
   end_date?: string | null;
   end_time?: string | null;
   user_ids?: string[] | null;
+  start_date?: string | null;
+  recurrence?: TaskRecurrence | null;
+  recurrence_interval?: number | null;
+  parent_task_id?: string | null;
 }
 
 export function mapCreateTaskToWire(input: CreateTaskInput): WireCreateTaskRequest {
@@ -112,6 +121,10 @@ export function mapCreateTaskToWire(input: CreateTaskInput): WireCreateTaskReque
   if (hasOwn(input, 'due_date')) wire.end_date = input.due_date;
   if (hasOwn(input, 'due_time')) wire.end_time = input.due_time;
   if (hasOwn(input, 'assignee_ids')) wire.user_ids = input.assignee_ids;
+  if (hasOwn(input, 'start_date')) wire.start_date = input.start_date;
+  if (hasOwn(input, 'recurrence')) wire.recurrence = input.recurrence;
+  if (hasOwn(input, 'recurrence_interval')) wire.recurrence_interval = input.recurrence_interval;
+  if (hasOwn(input, 'parent_task_id')) wire.parent_task_id = input.parent_task_id;
 
   return wire;
 }
@@ -136,6 +149,10 @@ export interface UpdateTaskInput {
   due_time?: string | null;
   column_id?: string;
   assignee_ids?: string[];
+  completed?: boolean;
+  start_date?: string | null;
+  recurrence?: TaskRecurrence | null;
+  recurrence_interval?: number | null;
 }
 
 export interface WireUpdateTaskRequest {
@@ -150,6 +167,10 @@ export interface WireUpdateTaskRequest {
   // The wire endpoint accepts `reminder_date` (nullable date-time) — this
   // mapper never sets it. See the file-level docblock for why.
   reminder_date?: string | null;
+  completed?: boolean;
+  start_date?: string | null;
+  recurrence?: TaskRecurrence | null;
+  recurrence_interval?: number | null;
 }
 
 export function mapUpdateTaskToWire(input: UpdateTaskInput): WireUpdateTaskRequest {
@@ -167,6 +188,10 @@ export function mapUpdateTaskToWire(input: UpdateTaskInput): WireUpdateTaskReque
   // names or a move works on create and silently no-ops on update.
   if (hasOwn(input, 'column_id')) wire.card_id = input.column_id;
   if (hasOwn(input, 'assignee_ids')) wire.user_ids = input.assignee_ids;
+  if (hasOwn(input, 'completed')) wire.completed = input.completed;
+  if (hasOwn(input, 'start_date')) wire.start_date = input.start_date;
+  if (hasOwn(input, 'recurrence')) wire.recurrence = input.recurrence;
+  if (hasOwn(input, 'recurrence_interval')) wire.recurrence_interval = input.recurrence_interval;
 
   return wire;
 }
@@ -370,6 +395,12 @@ export function mapTaskFromWire(task: WireTask): Task {
       : {}),
     created_at: task.created_at,
     updated_at: task.updated_at,
+    start_date: task.start_date ?? null,
+    recurrence: task.recurrence ?? null,
+    recurrence_interval: task.recurrence_interval ?? null,
+    parent_task_id: task.parent_task_id ?? null,
+    subtask_count: task.subtask_count ?? 0,
+    url: task.url ?? null,
   };
 }
 
@@ -477,4 +508,57 @@ export function mapTimeEntryFromWire(entry: WireTimeEntry): TimeEntry {
     created_at: entry.created_at,
     updated_at: entry.updated_at,
   };
+}
+
+/**
+ * `workel_update_event`'s input -> the `PATCH /events/{id}` body. Only the
+ * guest list is renamed (`invited_user_ids` -> `invited_users`, as on
+ * create); every other field has the same name on both sides. A field the
+ * caller did not send is not in the body, so the server leaves it alone.
+ */
+export interface UpdateEventInput {
+  title?: string;
+  description?: string | null;
+  date?: string;
+  all_day?: boolean;
+  end_day?: string | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  timezone?: string | null;
+  reminder_at?: string | null;
+  reminder_minutes_before?: number | null;
+  repeat?: 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly';
+  repeat_interval?: number | null;
+  location?: string | null;
+  meet_link?: string | null;
+  color?: string | null;
+  invited_user_ids?: string[];
+}
+
+const UPDATE_EVENT_FIELDS = [
+  'title',
+  'description',
+  'date',
+  'all_day',
+  'end_day',
+  'start_time',
+  'end_time',
+  'timezone',
+  'reminder_at',
+  'reminder_minutes_before',
+  'repeat',
+  'repeat_interval',
+  'location',
+  'meet_link',
+  'color',
+] as const;
+
+export function mapUpdateEventToWire(input: UpdateEventInput): Record<string, unknown> {
+  const wire: Record<string, unknown> = {};
+  for (const field of UPDATE_EVENT_FIELDS) {
+    if (hasOwn(input, field)) wire[field] = input[field];
+  }
+  if (hasOwn(input, 'invited_user_ids')) wire.invited_users = input.invited_user_ids;
+
+  return wire;
 }

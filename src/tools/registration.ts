@@ -42,6 +42,14 @@ import { workelCreateEvent } from './createEvent';
 import { workelUploadTaskAttachment } from './uploadAttachment';
 import { workelLogTime } from './logTime';
 import { workelAddProjectColumn, workelCreateProject } from './createProject';
+import { workelCreateTasks } from './createTasks';
+import { workelDeleteEvent, workelUpdateEvent } from './changeEvent';
+import { workelCreateDoc } from './workel_docs';
+import { workelPostChatMessage } from './workel_chat';
+import { workelUploadFile } from './workel_files';
+import { workelCreateContact, workelLogContactActivity, workelUpdateContact } from './workel_contacts';
+import { workelCreateNote, workelUpdateNote } from './workel_notes';
+import { workelStartTimer, workelStopTimer, workelUpdateTimeEntry } from './workel_timer';
 import type { ToolFactory } from './defineTool';
 
 /**
@@ -57,13 +65,27 @@ import type { ToolFactory } from './defineTool';
  */
 export const WRITE_TOOLS: ToolFactory[] = [
   workelCreateTask,
+  workelCreateTasks,
   workelUpdateTask,
   workelCreateTaskComment,
   workelCreateEvent,
+  workelUpdateEvent,
+  workelDeleteEvent,
   workelUploadTaskAttachment,
   workelLogTime,
+  workelStartTimer,
+  workelStopTimer,
+  workelUpdateTimeEntry,
   workelCreateProject,
   workelAddProjectColumn,
+  workelCreateDoc,
+  workelPostChatMessage,
+  workelUploadFile,
+  workelCreateContact,
+  workelUpdateContact,
+  workelLogContactActivity,
+  workelCreateNote,
+  workelUpdateNote,
 ];
 
 /**
