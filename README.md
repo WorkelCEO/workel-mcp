@@ -140,8 +140,8 @@ base URL: https://api.workel.com/api/public/v1
 workspace: Acme Inc
 key: ci-key
 scopes: read:projects, read:tasks
-2 tools would register: workel_whoami, workel_list_projects
-write budget: 59/60 remaining this minute
+8 tools would register: workel_whoami, workel_list_projects, workel_get_project, workel_list_project_columns, workel_list_tasks, workel_get_task, workel_list_task_comments, workel_list_task_activity
+write budget: 30/30 remaining this minute
 ```
 
 `doctor` never starts a transport and never talks to your MCP client — it's
