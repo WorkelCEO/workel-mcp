@@ -26,6 +26,10 @@ import { workelGetDoc, workelListDocs } from './workel_docs';
 import { workelListChatMessages, workelListChats } from './workel_chat';
 import { workelGetFile, workelListFiles } from './workel_files';
 import { workelListActivity, workelSearch } from './workel_activity_search';
+import { workelGetContact, workelListContacts } from './workel_contacts';
+import { workelGetNote, workelListNotes } from './workel_notes';
+import { workelGetRunningTimer } from './workel_timer';
+import { workelGetForm, workelListBookings, workelListFormResponses, workelListForms } from './workel_forms_bookings';
 
 export const READ_TOOLS: ToolFactory[] = [
   workelWhoami,
@@ -40,6 +44,7 @@ export const READ_TOOLS: ToolFactory[] = [
   workelListEvents,
   workelFindFreeTime,
   workelListTimeEntries,
+  workelGetRunningTimer,
   workelSearch,
   workelListActivity,
   workelListDocs,
@@ -48,6 +53,14 @@ export const READ_TOOLS: ToolFactory[] = [
   workelListChatMessages,
   workelListFiles,
   workelGetFile,
+  workelListContacts,
+  workelGetContact,
+  workelListNotes,
+  workelGetNote,
+  workelListForms,
+  workelGetForm,
+  workelListFormResponses,
+  workelListBookings,
 ];
 
 export * from './conventions';

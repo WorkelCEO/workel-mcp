@@ -5,8 +5,8 @@
  *
  * Registered only under the D5 double opt-in gate (`./registration.ts`).
  *
- * Logs time that already happened, as the key's owner: there is no
- * start/stop timer over this API (a timer belongs to a person at a screen).
+ * Logs time that already happened, as the key's owner. The live timer has
+ * its own tools (`./workel_timer.ts`).
  * Verified against `TimeEntriesController::store`:
  *
  * - `duration_seconds` is 1 second to 24 hours. This tool takes
@@ -36,8 +36,8 @@ const DESCRIPTION =
   'Log time already spent on a task, as the person who owns this connection (e.g. 45 minutes on ' +
   'the client report). duration_minutes is required (up to 24 hours per entry). started_at ' +
   '(ISO 8601) defaults to now minus the duration, so the time ends now; time ending in the future ' +
-  'is refused. note is free text; billable defaults to false. It cannot start or stop a live ' +
-  'timer. A task this key cannot see fails validation on task_id. ' +
+  'is refused. note is free text; billable defaults to false. For a live timer, use ' +
+  'workel_start_timer instead. A task this key cannot see fails validation on task_id. ' +
   IDEMPOTENCY_NOTE + ' ' +
   UNTRUSTED_CONTENT_NOTE;
 

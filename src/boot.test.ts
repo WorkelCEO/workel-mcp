@@ -39,6 +39,15 @@ const EVERY_READ_TOOL = [
   'workel_list_chat_messages',
   'workel_list_files',
   'workel_get_file',
+  'workel_get_running_timer',
+  'workel_list_contacts',
+  'workel_get_contact',
+  'workel_list_notes',
+  'workel_get_note',
+  'workel_list_forms',
+  'workel_get_form',
+  'workel_list_form_responses',
+  'workel_list_bookings',
 ].sort();
 
 function jsonResponse(status: number, body: unknown, headers: Record<string, string> = {}): Response {
