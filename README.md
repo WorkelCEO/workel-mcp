@@ -259,6 +259,31 @@ for the docs, chat, files and activity scopes (`read:docs`, `write:docs`,
 for contacts, notes, forms and bookings (`read:contacts`, `write:contacts`,
 `read:notes`, `write:notes`, `read:forms`, `read:bookings`).
 
+### Ready-made prompts
+
+Besides tools, the server offers seven prompts: things people ask of a
+workspace again and again, written once so they get a careful answer every
+time. A client that supports MCP prompts lists them as commands to pick (in
+Claude, under the attachment menu or as a slash command).
+
+| Prompt | Arguments | What it does |
+|---|---|---|
+| Plan my day (`plan_my_day`) | `date` | My tasks due or late, around what is on my calendar, in the order to do them. |
+| Catch me up (`catch_me_up`) | `since`, `project` | What happened while I was away: what needs me first, then what was finished and what changed. |
+| Weekly status report (`weekly_status_report`) | `project` | Done this week, in progress, late and coming next, written to be sent. |
+| What is at risk (`whats_at_risk`) | `project` | Late tasks, tasks due soon with nobody on them, and who is carrying too much. |
+| Plan a project (`plan_a_project`) | `goal` (required), `deadline` | Turns a goal into tasks, shows the plan, and creates it only after a clear yes. |
+| Follow-ups due (`follow_ups_due`) | `by` | The contacts to get back to, with what was last said. |
+| Summarise form responses (`summarise_form_responses`) | `form` | The numbers, the themes and the answers worth reading on one of my forms. |
+
+A prompt is offered only when the connection has every tool it leans on, so
+a tasks-only key sees "Plan my day" and "What is at risk" and nothing else,
+and "Plan a project" appears only where tasks can be created. A step that
+uses an optional tool (the calendar in the day plan, say) is written in only
+when that tool is there. A prompt calls nothing itself: it hands the model
+text, and every tool call that follows is checked like any other. All but
+"Plan a project" are reports that change nothing.
+
 ### What is personal
 
 Most tools read what the whole team can see. Three kinds reach only what
