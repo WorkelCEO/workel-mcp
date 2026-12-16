@@ -89,7 +89,7 @@ export interface WorkelApiClientDeps {
  * Values are stringified and included; `undefined` values are omitted
  * entirely rather than serialized as the literal string `"undefined"`.
  */
-export type QueryParams = Record<string, string | number | boolean | undefined>;
+export type QueryParams = Record<string, string | number | boolean | string[] | undefined>;
 
 export interface WorkelApiResult<T> {
   data: T;
@@ -129,6 +129,11 @@ export interface WorkelApiClient {
   ): Promise<WorkelApiResult<T>>;
   /** Never carries `Idempotency-Key` — see the file-level docblock. */
   patch<T = unknown>(path: string, body?: unknown): Promise<WorkelApiResult<T>>;
+  /**
+   * `DELETE`. The API answers 204 with no body, so `data` is null: there is
+   * nothing to read back from something that no longer exists.
+   */
+  delete(path: string): Promise<WorkelApiResult<null>>;
 }
 
 /**
@@ -207,6 +212,11 @@ function buildRequestUrl(baseUrl: string, path: string, query?: QueryParams): st
   if (query) {
     for (const [key, value] of Object.entries(query)) {
       if (value === undefined) continue;
+      // A list goes out the way Laravel reads one: `key[]=a&key[]=b`.
+      if (Array.isArray(value)) {
+        for (const item of value) url.searchParams.append(`${key}[]`, item);
+        continue;
+      }
       url.searchParams.set(key, String(value));
     }
   }
@@ -554,7 +564,23 @@ export function createWorkelApiClient(deps: WorkelApiClientDeps): WorkelApiClien
     return enqueueWrite(() => performWrite<T>('PATCH', path, body, null));
   }
 
-  return { get, post, postFile, patch };
+  async function del(path: string): Promise<WorkelApiResult<null>> {
+    // Through the write queue, like every other change. No Idempotency-Key:
+    // the API only reads one on a POST, and deleting twice is a 404 the
+    // second time, not a second deletion.
+    return enqueueWrite(async () => {
+      const url = buildRequestUrl(baseUrl, path);
+      const response = await fetchWithRetry(url, { method: 'DELETE', headers: requestHeaders });
+
+      if (!response.ok) {
+        return throwMappedError(response);
+      }
+
+      return { data: null, requestId: extractRequestId(response) };
+    });
+  }
+
+  return { get, post, postFile, patch, delete: del };
 }
 
 function defaultSleep(ms: number): Promise<void> {

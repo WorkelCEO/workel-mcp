@@ -163,52 +163,60 @@ include the scope listed. List tools return 25 results per call by default
 
 | Tool | Scope | What it does |
 |---|---|---|
-| `workel_whoami` | *(none)* | Identity check: which workspace, which key, its current scopes, and its remaining rate-limit budget. Call this first to confirm the server is configured correctly and see which other tools this key can actually use. |
+| `workel_whoami` | *(none)* | Identity check: which workspace, which person the connection acts as (`user`), which key, its current scopes, and its remaining rate-limit budget. Call this first to confirm the server is configured correctly and see which other tools this key can actually use. |
 | `workel_list_projects` | `read:projects` | List the projects visible to this key. Archived projects, private projects, and the per-user inbox project are never returned. |
 | `workel_get_project` | `read:projects` | Fetch one project by id, including its full (possibly truncated) description. |
 | `workel_list_project_columns` | `read:projects` | List a project's board columns — its kanban lists such as "To Do" or "Done" — not the tasks inside them. |
-| `workel_list_tasks` | `read:tasks` | List tasks, filterable by project, column, completion, and due-date/update-time. There is no text search on this endpoint. A date filter that is not a date is refused here, because the API would ignore it and return everything. |
+| `workel_list_tasks` | `read:tasks` | List tasks, filterable by words in the title (`query`), assignee (`assignee_id`, or `me`), priority, project, column, completion, parent task, and due-date/update-time. Each task carries `url`, its page in Workel. A date filter that is not a date is refused here, because the API would ignore it and return every task. |
 | `workel_get_task` | `read:tasks` | Fetch one task by id — the full detail view: description, cover image, and attachments (each with a download url, size, and uploader). |
 | `workel_list_task_comments` | `read:tasks` | List every comment on a task — top-level comments and replies together. Order is unspecified; sort by `created_at`. |
 | `workel_list_task_activity` | `read:tasks` | List a task's history, newest first — who did what to it and when. `action` is human prose, not an enum. |
 | `workel_list_members` | `read:members` | List the workspace's active members — the only tool that returns email addresses. |
 | `workel_list_events` | `read:events` | List events on the workspace and any of its visible projects, with the days each covers (`date` to `end_day`), whether it is all day, and who is invited. `from`/`to` compare with the day an event starts. |
+| `workel_find_free_time` | `read:events` | Find when a set of members are all free: their busy intervals over a window of up to 8 days, each one's time zone and working hours, and the gaps long enough for the meeting. Only *when* someone is busy, never what with. |
 | `workel_list_time_entries` | `read:time` | List time tracked on tasks — who tracked how long on what — filterable by task, project, person and a `from`/`to` window (`to` is exclusive). A running timer appears with `running: true`. |
 
 ### Write tools
 
-Eight, and they register only when **both** gates pass: the key carries the
-matching `write:*` scope **and** `WORKEL_ENABLE_WRITES=true` is set. Either
+Eleven, and they register only when **both** gates pass: the key carries the
+tool's scope (`write:*`, or `delete:events`) **and** `WORKEL_ENABLE_WRITES=true` is set. Either
 one alone registers nothing, so a read-only install never sees them.
 
 | Tool | Scope | What it does |
 |---|---|---|
-| `workel_create_task` | `write:tasks` | Create a task, placed by either `column_id` or `project_id` — exactly one, never both. |
-| `workel_update_task` | `write:tasks` | Update fields on an existing task, including moving it to another column (`column_id`, which may belong to a different project) and reassigning it (`assignee_ids`, which **replaces** the set rather than adding to it). Cover image and attachments are not writable here — use `workel_upload_task_attachment` for files; there is no way to set a cover image over this API. |
+| `workel_create_task` | `write:tasks` | Create a task, placed by exactly one of `column_id`, `project_id` or `parent_task_id` (a subtask). Takes `start_date` and a repeat rule (`recurrence`, `recurrence_interval`). |
+| `workel_create_tasks` | `write:tasks` | Create up to 25 tasks in one project or column with a single call. Everything is checked before anything is created; the call spends one unit of the write budget. |
+| `workel_update_task` | `write:tasks` | Update fields on an existing task, including finishing or reopening it (`completed`), changing how it repeats, moving it to another column (`column_id`, which may belong to a different project) and reassigning it (`assignee_ids`, which **replaces** the set rather than adding to it). Cover image and attachments are not writable here — use `workel_upload_task_attachment` for files; there is no way to set a cover image over this API. |
 | `workel_create_task_comment` | `write:comments` | Add a plain-text comment to a task. No @-mentions; the API rejects the request outright if a mention field is sent. |
 | `workel_create_event` | `write:events` | Create a calendar event: timed (`start_time`/`end_time`), all day (`all_day: true`), or over several days (`end_day`). `repeat_interval` is required whenever `repeat` is anything but `none`. |
+| `workel_update_event` | `write:events` | Change an event: reschedule it, rename it, or change its guests (`invited_user_ids` **replaces** the list). A repeating event is changed as a whole series. |
+| `workel_delete_event` | `delete:events` | Delete an event, the whole series for one that repeats, and tell its guests. It cannot be undone: events are not kept in the Trash. |
 | `workel_upload_task_attachment` | `write:attachments` | Attach a file to a task by passing its **content** (there is no path argument — an MCP server may not share a filesystem with the caller). Text by default; `encoding: "base64"` for small binaries. Uploads count against the workspace's storage plan, and script-bearing types (`.html`, `.svg`, `.js`, …) are refused. |
 | `workel_log_time` | `write:time` | Log time already spent on a task, as the key's owner: `duration_minutes`, an optional `started_at` (defaults to ending now), `note` and `billable`. There is no live start/stop timer over the API. |
 | `workel_create_project` | `write:projects` | Create a project (public to the workspace) with a unique `name` and an optional `description`. It starts with To Do, In Progress and Completed columns. Refused at the plan's project limit, or when the key's owner may not create projects. |
 | `workel_add_project_column` | `write:projects` | Add a column to the end of a project's board; returns its id for use as a task's `column_id`. |
 
-No tool deletes anything. `workel_update_task` is annotated
-`destructiveHint: true`, so a client that honours annotations prompts before
-each call; the read tools are annotated read-only and run without one.
+One tool deletes: `workel_delete_event`, behind `delete:events`, a scope of
+its own that a key able to create and edit events does not hold unless it was
+given that too. It, `workel_update_task` and `workel_update_event` are
+annotated `destructiveHint: true`, so a client that honours annotations
+prompts before each call; the read tools are annotated read-only and run
+without one.
 
-No tool renames, archives or deletes a project or a column, and none edits or
-deletes an event, a comment or a time entry: the Public API has no such
-endpoint.
+No tool renames, archives or deletes a project, a column or a task, and none
+edits or deletes a comment or a time entry: the Public API has no such
+endpoint. One day of a repeating event cannot be changed or removed on its
+own.
 
 The hosted server at `mcp.workel.com` runs with writes enabled, so all
-nineteen tools are available there — subject to the scopes the connected key
+twenty-three tools are available there — subject to the scopes the connected key
 actually holds, and to the workspace's plan: on a plan where connected AI
 tools are read-only, the write tools are not offered at all and
 `workel_whoami` reports `key.write_access: false`. `write:attachments` is a
 distinct scope from `write:tasks`, so a connection authorized before the
 upload tool existed does not carry it and will not be offered that tool until
 it is re-authorized. The same holds for `read:time` and `write:time`, the
-scopes of the two time tools, and for `write:projects`.
+scopes of the two time tools, for `write:projects`, and for `delete:events`.
 
 ### What the hosted server checks before doing anything
 

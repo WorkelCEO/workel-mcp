@@ -91,12 +91,15 @@ describe('workel_update_task', () => {
     }
   });
 
-  it('input schema is exactly id + the eight updatable fields', () => {
+  it('input schema is exactly id + the twelve updatable fields', () => {
     const descriptor = workelUpdateTask(makeClient(jest.fn()));
     const keys = Object.keys(descriptor.inputSchema).sort();
 
     expect(keys).toEqual(
-      ['assignee_ids', 'column_id', 'description', 'due_date', 'due_time', 'id', 'priority', 'progress', 'title'].sort()
+      [
+        'assignee_ids', 'column_id', 'completed', 'description', 'due_date', 'due_time', 'id', 'priority', 'progress',
+        'recurrence', 'recurrence_interval', 'start_date', 'title',
+      ].sort()
     );
   });
 

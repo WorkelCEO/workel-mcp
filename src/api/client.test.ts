@@ -344,3 +344,49 @@ describe('base URL normalization', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.workel.com/api/public/v1/tasks');
   });
 });
+
+describe('delete and list-valued query parameters (2026-12-16)', () => {
+  const BASE = 'https://api.test/api/public/v1';
+
+  function client(fetchMock: jest.Mock) {
+    return createWorkelApiClient({
+      baseUrl: BASE,
+      apiKey: 'wk_test_key',
+      fetch: fetchMock as unknown as FetchLike,
+      sleep: jest.fn() as unknown as SleepLike,
+    });
+  }
+
+  it('sends DELETE with the bearer and no body, and reads a 204 as null data', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(new Response(null, { status: 204, headers: { 'X-Request-Id': 'r_9' } }));
+
+    const result = await client(fetchMock).delete('/events/e_1');
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${BASE}/events/e_1`);
+    expect(init.method).toBe('DELETE');
+    expect(init.body).toBeUndefined();
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer wk_test_key');
+    expect((init.headers as Record<string, string>)['Idempotency-Key']).toBeUndefined();
+    expect(result).toEqual({ data: null, requestId: 'r_9' });
+  });
+
+  it('maps a refused DELETE to the same error a refused read gets', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: { type: 'permission_error', code: 'scope_required', message: 'This API key is not allowed to: delete:events', request_id: 'r_1' } }), { status: 403 })
+    );
+
+    await expect(client(fetchMock).delete('/events/e_1')).rejects.toMatchObject({ code: 'scope_required', status: 403 });
+  });
+
+  it('sends a list as repeated key[] parameters, the way Laravel reads one', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(new Response(JSON.stringify({ data: [] }), { status: 200 }));
+
+    await client(fetchMock).get('/availability', { user_ids: ['u_1', 'u_2'], from: '2027-03-02T00:00:00.000Z', skipped: undefined });
+
+    const url = new URL((fetchMock.mock.calls[0] as [string])[0]);
+    expect(url.searchParams.getAll('user_ids[]')).toEqual(['u_1', 'u_2']);
+    expect(url.searchParams.has('user_ids')).toBe(false);
+    expect(url.searchParams.has('skipped')).toBe(false);
+  });
+});

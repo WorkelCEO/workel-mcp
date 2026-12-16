@@ -160,12 +160,12 @@ describe('workel_list_tasks', () => {
     }
   );
 
-  it('description names the exact filter semantics: due_before/due_after exclusive, updated_since inclusive, no text search', () => {
+  it('description names the exact filter semantics: due_before/due_after exclusive, updated_since inclusive, title-only search', () => {
     const descriptor = workelListTasks(makeClient(jest.fn()));
 
     expect(descriptor.description).toContain('due_before and due_after are EXCLUSIVE');
     expect(descriptor.description).toContain('updated_since is INCLUSIVE');
-    expect(descriptor.description).toContain('There is no text search');
+    expect(descriptor.description).toContain('query matches the TITLE only');
   });
 });
 

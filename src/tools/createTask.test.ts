@@ -293,7 +293,7 @@ describe('workel_create_task', () => {
   it('description names the exact column_id/project_id and due_time/due_date rules', () => {
     const descriptor = workelCreateTask(makeClient(jest.fn()));
 
-    expect(descriptor.description).toContain('EXACTLY ONE of column_id or project_id');
+    expect(descriptor.description).toContain('EXACTLY ONE of column_id, project_id or parent_task_id');
     expect(descriptor.description).toContain('due_time is only meaningful alongside due_date');
   });
 

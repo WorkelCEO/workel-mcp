@@ -53,17 +53,23 @@ import { z } from 'zod';
 import type { WireItem, WireTask } from '../api/types';
 import { mapCreateTaskToWire, mapTaskFromWire, type CreateTaskInput } from '../api/mapping';
 import { defineTool, type ToolFactory, type ToolResult } from './defineTool';
-import { UNTRUSTED_CONTENT_NOTE, jsonToolResult, IDEMPOTENCY_NOTE } from './conventions';
+import { UNTRUSTED_CONTENT_NOTE, jsonToolResult, IDEMPOTENCY_NOTE, isoDateSchema } from './conventions';
 
 const SCOPE = 'write:tasks';
 
 const PRIORITY_VALUES = ['low', 'medium', 'high', 'urgent', 'none'] as const;
+const RECURRENCE_VALUES = ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'] as const;
 
 const DESCRIPTION =
-  'Create a task. Give EXACTLY ONE of column_id or project_id: column_id (from ' +
+  'Create a task. Give EXACTLY ONE of column_id, project_id or parent_task_id: column_id (from ' +
   "workel_list_project_columns) puts it in that column; project_id puts it in the project's first " +
-  'open column. Both, or neither, is refused before anything is sent. due_date is YYYY-MM-DD and ' +
+  'open column; parent_task_id makes it a SUBTASK of that task, in the same column (a subtask ' +
+  'cannot have subtasks of its own). More than one, or none, is refused before anything is sent. ' +
+  'For several tasks at once use workel_create_tasks. due_date and start_date are YYYY-MM-DD and ' +
   'due_time is HH:MM; due_time is only meaningful alongside due_date and is refused without one. ' +
+  'recurrence (daily, weekdays, weekly, monthly, yearly) makes it repeat, every ' +
+  'recurrence_interval periods (2 with weekly is every other week); with no due_date the first ' +
+  'one falls due today. The result has url, the task\'s page in Workel. ' +
   'assignee_ids must all be workspace members (workel_list_members): one that is not rejects the ' +
   'whole request, with no partial assignment. ' +
   IDEMPOTENCY_NOTE + ' ' +
@@ -79,6 +85,10 @@ interface CreateTaskArgs {
   due_date?: string;
   due_time?: string;
   assignee_ids?: string[];
+  start_date?: string;
+  recurrence?: (typeof RECURRENCE_VALUES)[number];
+  recurrence_interval?: number;
+  parent_task_id?: string;
   idempotency_key?: string;
 }
 
@@ -105,6 +115,10 @@ export const workelCreateTask: ToolFactory = (client) =>
       due_date: z.string().optional(),
       due_time: z.string().optional(),
       assignee_ids: z.array(z.string()).optional(),
+      start_date: isoDateSchema.optional(),
+      recurrence: z.enum(RECURRENCE_VALUES).optional(),
+      recurrence_interval: z.number().int().min(1).max(99).optional(),
+      parent_task_id: z.string().min(1).optional(),
       idempotency_key: z.string().optional(),
     },
     annotations: {
@@ -118,19 +132,28 @@ export const workelCreateTask: ToolFactory = (client) =>
     handler: async (args) => {
       const input = args as unknown as CreateTaskArgs;
 
-      if (hasOwn(args, 'column_id') && hasOwn(args, 'project_id')) {
+      // Exactly one way to say where the task goes. The server would pick
+      // one and ignore the rest; a caller that sent two meant something by
+      // both, so it is told instead.
+      const targets = ['column_id', 'project_id', 'parent_task_id'].filter((key) => hasOwn(args, key));
+      if (targets.length > 1) {
         return rejection(
-          'Both column_id and project_id were given. The server only honors column_id when both are ' +
-            'present — project_id would be silently ignored. Supply exactly one: column_id to target a ' +
-            "specific board column, or project_id to let the server pick that project's first open column."
+          `${targets.join(' and ')} were given together. Supply exactly one: column_id to target a ` +
+            "specific board column, project_id to let the server pick that project's first open " +
+            'column, or parent_task_id to create a subtask in its parent\'s column.'
         );
       }
-
-      if (!hasOwn(args, 'column_id') && !hasOwn(args, 'project_id')) {
+      if (targets.length === 0) {
         return rejection(
-          'Neither column_id nor project_id was given — one is required to place the new task. Call ' +
-            'workel_list_project_columns (or workel_get_project / workel_list_projects) to find a ' +
-            'column_id or project_id first, then retry with one of them set.'
+          'None of column_id, project_id or parent_task_id was given — one is required to place the ' +
+            'new task. Call workel_list_project_columns (or workel_get_project / workel_list_projects) ' +
+            'to find a column_id or project_id first, then retry with one of them set.'
+        );
+      }
+      if (hasOwn(args, 'recurrence_interval') && !hasOwn(args, 'recurrence')) {
+        return rejection(
+          'recurrence_interval was given without recurrence. It only says how often a repeating task ' +
+            'repeats: supply recurrence (daily, weekdays, weekly, monthly or yearly) too, or omit it.'
         );
       }
 

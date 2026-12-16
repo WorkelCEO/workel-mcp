@@ -61,7 +61,7 @@ function makeHarness(env: NodeJS.ProcessEnv, bodies: unknown[]): Harness {
 }
 
 describe('write tools reach the shipped server', () => {
-  it('registers the four write tools when the key has the scopes AND the flag is set', async () => {
+  it('registers the write tools its scopes allow when the flag is set', async () => {
     const { deps } = makeHarness(
       { WORKEL_API_KEY: 'wk_a', WORKEL_ENABLE_WRITES: 'true' },
       [meBody('1', 'Acme', 'k', ALL_SCOPES)]
@@ -75,9 +75,14 @@ describe('write tools reach the shipped server', () => {
         'workel_update_task',
         'workel_create_task_comment',
         'workel_create_event',
+        'workel_create_tasks',
+        'workel_update_event',
       ])
     );
-    expect(result?.toolNames).toHaveLength(14);
+    // Eleven reads, plus the six writes that write:tasks, write:comments and
+    // write:events reach. Not workel_delete_event: that needs delete:events.
+    expect(result?.toolNames).not.toContain('workel_delete_event');
+    expect(result?.toolNames).toHaveLength(17);
   });
 
   it('withholds them when the flag is absent, even though the key carries write scopes', async () => {
@@ -86,7 +91,7 @@ describe('write tools reach the shipped server', () => {
     const result = await boot(deps);
 
     // Gate (b) of the double opt-in: scopes alone must never be enough.
-    expect(result?.toolNames).toHaveLength(10);
+    expect(result?.toolNames).toHaveLength(11);
     expect(result?.toolNames).not.toContain('workel_create_task');
   });
 
@@ -99,7 +104,7 @@ describe('write tools reach the shipped server', () => {
     const result = await boot(deps);
 
     // Gate (a): the flag is local consent, the key's scopes are the authority.
-    expect(result?.toolNames).toHaveLength(10);
+    expect(result?.toolNames).toHaveLength(11);
   });
 });
 
@@ -128,8 +133,8 @@ describe('several workspaces from one server', () => {
 
     const result = await boot(deps);
 
-    // Three workspaces, still ten tools — the context cost does not scale.
-    expect(result?.toolNames).toHaveLength(10);
+    // Three workspaces, still eleven tools — the context cost does not scale.
+    expect(result?.toolNames).toHaveLength(11);
   });
 
   it('de-duplicates a key repeated across both env vars', async () => {

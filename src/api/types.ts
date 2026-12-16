@@ -177,7 +177,19 @@ export interface WireTask {
   attachments?: WireTaskAttachment[];
   created_at: string | null;
   updated_at: string | null;
+  // Added to the API on 2026-12-16. Optional here so an API that predates
+  // them (an older self-hosted or staging server) still maps:
+  // `mapTaskFromWire` reads a missing one as null / 0.
+  start_date?: string | null;
+  recurrence?: TaskRecurrence | null;
+  recurrence_interval?: number | null;
+  parent_task_id?: string | null;
+  subtask_count?: number;
+  url?: string;
 }
+
+/** How a task repeats. `weekdays` is Monday to Friday. */
+export type TaskRecurrence = 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly';
 
 /**
  * One row of a task's history. `action` is human-readable prose ("created a
@@ -240,6 +252,13 @@ export interface Task {
   attachments?: TaskAttachment[];
   created_at: string | null;
   updated_at: string | null;
+  start_date: string | null;
+  recurrence: TaskRecurrence | null;
+  recurrence_interval: number | null;
+  parent_task_id: string | null;
+  subtask_count: number;
+  /** The task's page in the Workel web app; null from an API that predates it. */
+  url: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -421,4 +440,18 @@ export interface WireCreateTimeEntry {
   started_at?: string;
   note?: string;
   billable?: boolean;
+}
+
+/** `GET /availability`: when one member is busy, never what with. */
+export interface WireAvailability {
+  user_id: string;
+  time_zone: string;
+  working_hours: { start?: string; end?: string; days?: number[] } | null;
+  busy: { start: string; end: string }[];
+}
+
+/** `POST /tasks/batch`: what was created, and the entries that were not. */
+export interface WireTaskBatchResult {
+  data: WireTask[];
+  errors: { index: number; message: string }[];
 }

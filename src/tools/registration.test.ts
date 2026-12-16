@@ -10,7 +10,7 @@ import { WRITE_TOOLS, writesEnabledFromEnv, registeredWriteTools } from './regis
 // (the same rule client.idempotency.test.ts documents for client.test.ts).
 
 function fakeClient(): WorkelApiClient {
-  return { get: jest.fn(), post: jest.fn(), postFile: jest.fn(), patch: jest.fn() };
+  return { get: jest.fn(), post: jest.fn(), postFile: jest.fn(), patch: jest.fn(), delete: jest.fn() };
 }
 
 /** Reads the tool names `buildServer` actually registered, straight off the constructed server. */
@@ -22,30 +22,37 @@ describe('WRITE_TOOLS registry', () => {
   // The exhaustive list matters more than its length: a tool that mutates
   // workspace data but is missing here would never pass through the D5
   // double opt-in, so it would register on a read-only install.
-  it('contains exactly the eight write tools — no more, no fewer', () => {
+  it('contains exactly the eleven write tools — no more, no fewer', () => {
     const names = WRITE_TOOLS.map((factory) => factory(fakeClient()).name);
 
     expect(new Set(names)).toEqual(
       new Set([
         'workel_create_task',
+        'workel_create_tasks',
         'workel_update_task',
         'workel_create_task_comment',
         'workel_create_event',
+        'workel_update_event',
+        'workel_delete_event',
         'workel_upload_task_attachment',
         'workel_log_time',
         'workel_create_project',
         'workel_add_project_column',
       ])
     );
-    expect(names).toHaveLength(8);
+    expect(names).toHaveLength(11);
   });
 
-  it('every write tool declares a write:* scope, matching its endpoint', () => {
+  it('every write tool declares the scope of its endpoint, never a read:* one', () => {
     const scopeByName: Record<string, string> = {
       workel_create_task: 'write:tasks',
+      workel_create_tasks: 'write:tasks',
       workel_update_task: 'write:tasks',
       workel_create_task_comment: 'write:comments',
       workel_create_event: 'write:events',
+      workel_update_event: 'write:events',
+      // Deleting has a scope of its own on the API: events have no Trash.
+      workel_delete_event: 'delete:events',
       workel_upload_task_attachment: 'write:attachments',
       workel_log_time: 'write:time',
       workel_create_project: 'write:projects',
@@ -58,7 +65,7 @@ describe('WRITE_TOOLS registry', () => {
       // none) — a write tool without one would silently bypass gate (a).
       expect(tool.scope).toBeDefined();
       expect(tool.scope).toBe(scopeByName[tool.name]);
-      expect(tool.scope?.startsWith('write:')).toBe(true);
+      expect(tool.scope).toMatch(/^(write|delete):/);
     }
   });
 });
@@ -114,7 +121,7 @@ describe('the D5 double opt-in gate, end to end through buildServer', () => {
     const names = registeredToolNames(server);
 
     if (expectWriteToolsRegistered) {
-      expect(names.sort()).toEqual(['workel_create_task', 'workel_update_task']);
+      expect(names.sort()).toEqual(['workel_create_task', 'workel_create_tasks', 'workel_update_task']);
     } else {
       expect(names).toEqual([]);
     }

@@ -67,15 +67,21 @@ import { z } from 'zod';
 import type { WireItem, WireTask } from '../api/types';
 import { mapUpdateTaskToWire, mapTaskFromWire, type UpdateTaskInput } from '../api/mapping';
 import { defineTool, type ToolFactory } from './defineTool';
-import { UNTRUSTED_CONTENT_NOTE, jsonToolResult } from './conventions';
+import { UNTRUSTED_CONTENT_NOTE, jsonToolResult, isoDateSchema } from './conventions';
 
 const SCOPE = 'write:tasks';
 
 const PRIORITY_VALUES = ['low', 'medium', 'high', 'urgent', 'none'] as const;
+const RECURRENCE_VALUES = ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'] as const;
 
 const DESCRIPTION =
-  'Update a task by id, including MOVING it to a different column (column_id) and REASSIGNING it ' +
-  '(assignee_ids). An omitted field is left unchanged; a field set to null is cleared (clearing ' +
+  'Update a task by id, including FINISHING it (completed: true), MOVING it to a different column ' +
+  '(column_id) and REASSIGNING it (assignee_ids). completed: true marks it done, moves it to the ' +
+  "project's done column and rolls a repeating task forward to its next date; completed: false " +
+  'reopens a finished task. Do not send completed together with progress. start_date is ' +
+  'YYYY-MM-DD; recurrence (daily, weekdays, weekly, monthly, yearly, or null to stop it repeating) ' +
+  'and recurrence_interval set how it repeats. ' +
+  'An omitted field is left unchanged; a field set to null is cleared (clearing ' +
   'due_date also clears due_time). column_id may be a column of ANOTHER project; the task lands at ' +
   'the end of it. assignee_ids REPLACES the assignee set: send the complete list ([] clears it), ' +
   'reading the current one from workel_get_task first to add someone. A cover image and ' +
@@ -95,6 +101,10 @@ interface UpdateTaskArgs {
   due_time?: string | null;
   column_id?: string;
   assignee_ids?: string[];
+  completed?: boolean;
+  start_date?: string | null;
+  recurrence?: (typeof RECURRENCE_VALUES)[number] | null;
+  recurrence_interval?: number | null;
 }
 
 function hasOwn(obj: object, key: string): boolean {
@@ -116,6 +126,11 @@ export const workelUpdateTask: ToolFactory = (client) =>
       // Non-nullable on purpose — see the file-level docblock.
       column_id: z.string().min(1).optional(),
       assignee_ids: z.array(z.string().min(1)).optional(),
+      // Not nullable: true and false are the only two things it can mean.
+      completed: z.boolean().optional(),
+      start_date: isoDateSchema.nullable().optional(),
+      recurrence: z.enum(RECURRENCE_VALUES).nullable().optional(),
+      recurrence_interval: z.number().int().min(1).max(99).nullable().optional(),
     },
     annotations: {
       title: 'Update task',
@@ -129,6 +144,23 @@ export const workelUpdateTask: ToolFactory = (client) =>
       const { id } = args as { id: string };
       const typedArgs = args as unknown as UpdateTaskArgs;
 
+      // The server refuses the pair too (422); saying why here saves the
+      // round trip and names the fix.
+      if (hasOwn(args, 'completed') && hasOwn(args, 'progress')) {
+        return {
+          content: [
+            {
+              type: 'text',
+              text:
+                'completed and progress were given together. They are two ways to say the same thing ' +
+                '(completed: true is progress 100): send one. Use completed to finish or reopen a task, ' +
+                'progress for a percentage in between.',
+            },
+          ],
+          isError: true,
+        };
+      }
+
       // Explicit per-field presence check — see the file-level docblock for
       // why this is not the same as dot-accessing each field into a fresh
       // object literal.
@@ -141,6 +173,10 @@ export const workelUpdateTask: ToolFactory = (client) =>
       if (hasOwn(args, 'due_time')) updateInput.due_time = typedArgs.due_time;
       if (hasOwn(args, 'column_id')) updateInput.column_id = typedArgs.column_id;
       if (hasOwn(args, 'assignee_ids')) updateInput.assignee_ids = typedArgs.assignee_ids;
+      if (hasOwn(args, 'completed')) updateInput.completed = typedArgs.completed;
+      if (hasOwn(args, 'start_date')) updateInput.start_date = typedArgs.start_date;
+      if (hasOwn(args, 'recurrence')) updateInput.recurrence = typedArgs.recurrence;
+      if (hasOwn(args, 'recurrence_interval')) updateInput.recurrence_interval = typedArgs.recurrence_interval;
 
       const wireBody = mapUpdateTaskToWire(updateInput);
       const result = await client.patch<WireItem<WireTask>>(`/tasks/${encodeURIComponent(id)}`, wireBody);

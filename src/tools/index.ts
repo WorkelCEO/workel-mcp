@@ -21,6 +21,7 @@ import { workelListTaskComments } from './workel_task_comments';
 import { workelListTaskActivity } from './workel_task_activity';
 import { workelListEvents } from './workel_events';
 import { workelListTimeEntries } from './workel_time_entries';
+import { workelFindFreeTime } from './workel_free_time';
 
 export const READ_TOOLS: ToolFactory[] = [
   workelWhoami,
@@ -33,6 +34,7 @@ export const READ_TOOLS: ToolFactory[] = [
   workelListTaskComments,
   workelListTaskActivity,
   workelListEvents,
+  workelFindFreeTime,
   workelListTimeEntries,
 ];
 

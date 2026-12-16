@@ -14,7 +14,7 @@ import { READ_TOOLS, UNTRUSTED_CONTENT_NOTE } from './tools/index';
 import type { ToolDescriptor } from './tools/defineTool';
 
 function fakeClient(): WorkelApiClient {
-  return { get: jest.fn(), post: jest.fn(), postFile: jest.fn(), patch: jest.fn() };
+  return { get: jest.fn(), post: jest.fn(), postFile: jest.fn(), patch: jest.fn(), delete: jest.fn() };
 }
 
 /** The live registry, resolved to descriptors — never a hand-copied list of names. */
@@ -34,6 +34,7 @@ const EXPECTED_NAMES = [
   'workel_list_task_comments',
   'workel_list_task_activity',
   'workel_list_events',
+  'workel_find_free_time',
   'workel_list_time_entries',
 ];
 
@@ -48,10 +49,11 @@ const EXPECTED_SCOPES: Record<string, string | undefined> = {
   workel_list_task_comments: 'read:tasks',
   workel_list_task_activity: 'read:tasks',
   workel_list_events: 'read:events',
+  workel_find_free_time: 'read:events',
   workel_list_time_entries: 'read:time',
 };
 
-describe('the registry is exactly the eleven planned read tools', () => {
+describe('the registry is exactly the twelve planned read tools', () => {
   it('has the exact name set the plan calls for — no more, no fewer, none renamed', () => {
     const names = registry().map((d) => d.name);
 
@@ -59,8 +61,8 @@ describe('the registry is exactly the eleven planned read tools', () => {
     expect(names).toHaveLength(EXPECTED_NAMES.length);
   });
 
-  it('has exactly eleven entries — a smuggled-in twelfth tool (write or otherwise) fails this', () => {
-    expect(registry()).toHaveLength(11);
+  it('has exactly twelve entries — a smuggled-in thirteenth tool (write or otherwise) fails this', () => {
+    expect(registry()).toHaveLength(12);
   });
 
   it('every tool name starts with workel_', () => {
@@ -138,7 +140,7 @@ describe('the plan-specific description substrings each tool must carry', () => 
 
     expect(descriptor?.description).toContain('due_before and due_after are EXCLUSIVE');
     expect(descriptor?.description).toContain('updated_since is INCLUSIVE');
-    expect(descriptor?.description).toContain('There is no text search');
+    expect(descriptor?.description).toContain('query matches the TITLE only');
   });
 
   it('workel_list_events documents the exact from/to/window semantics', () => {

@@ -16,7 +16,8 @@ import { defineTool, type ToolFactory } from './defineTool';
 import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult } from './conventions';
 
 const DESCRIPTION =
-  'Report which workspace this connection reaches, the name of its key, the scopes it holds, ' +
+  'Report which workspace this connection reaches, the person it acts as (user: id and name; ' +
+  'writes are made in their name, and "me" in workel_list_tasks means them), the name of its key, the scopes it holds, ' +
   'whether it may write (key.write_access, false on a read-only plan), and the rate-limit budget ' +
   'left this minute (key, workspace and write budgets). Call it first to see which other tools ' +
   'will work. Takes no arguments. ' +

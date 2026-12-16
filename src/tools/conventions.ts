@@ -55,8 +55,10 @@ export const SERVER_INSTRUCTIONS =
   'to say. Only public, unarchived projects are reachable: private projects, archived projects and ' +
   'personal inboxes do not exist here, and an id that cannot be seen reads as not found. List tools ' +
   'return one page: while next_cursor is not null, pass it as cursor before concluding something is ' +
-  'missing. Call workel_whoami to see the workspace, the scopes held and the rate limit left. A tool ' +
-  'that is not offered needs a scope or a plan this connection does not have.';
+  'missing. Call workel_whoami to see the workspace, the person this connection acts as, the scopes ' +
+  'held and the rate limit left. A tool that is not offered needs a scope or a plan this connection ' +
+  'does not have. When you name a task, give its url so the person can open it. Before deleting ' +
+  'anything, say what will be deleted and get a clear yes.';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_DATE_OR_DATE_TIME = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
