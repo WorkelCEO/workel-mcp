@@ -1,3 +1,6 @@
+import type { WorkelApiClient } from '../api/client';
+import { READ_TOOLS } from '../tools';
+import { WRITE_TOOLS } from '../tools/registration';
 import { CARD_PAGE, CARD_URI } from './page';
 
 const script = /<script>([\s\S]*)<\/script>/.exec(CARD_PAGE)?.[1] ?? '';
@@ -20,9 +23,14 @@ describe('the card page', () => {
     expect(script).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/);
   });
 
-  it('changes data only through the update tool and the two the Create button needs', () => {
-    const tools = new Set(script.match(/workel_[a-z_]+/g));
-    expect([...tools].sort()).toEqual(['workel_create_project', 'workel_create_tasks', 'workel_show_board', 'workel_show_day', 'workel_show_tasks', 'workel_update_task']);
+  it('calls the card tools to refresh, and changes data only through the tools its buttons name', () => {
+    const tools = [...new Set(script.match(/workel_[a-z_]+/g))].sort();
+    expect(tools.filter((tool) => !tool.startsWith('workel_show_'))).toEqual([
+      'workel_create_doc', 'workel_create_project', 'workel_create_tasks', 'workel_get_task', 'workel_log_contact_activity',
+      'workel_log_time', 'workel_post_chat_message', 'workel_update_contact', 'workel_update_task',
+    ]);
+    const known = [...READ_TOOLS, ...WRITE_TOOLS].map((factory) => factory({} as WorkelApiClient).name);
+    expect(tools.filter((tool) => !known.includes(tool))).toEqual([]);
   });
 
   it('has an address that follows its content', () => {

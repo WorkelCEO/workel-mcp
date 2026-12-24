@@ -26,11 +26,11 @@ it('points each card tool, and no other, at a page the server serves', async () 
   const { tools } = await client.listTools();
   const withCard = tools.filter((tool) => tool._meta?.ui !== undefined);
 
-  expect(withCard.map((tool) => tool.name).sort()).toEqual(['workel_review_tasks', 'workel_show_board', 'workel_show_day', 'workel_show_tasks']);
+  expect(withCard.map((tool) => tool.name).sort()).toEqual(['workel_review_tasks', 'workel_show_board', 'workel_show_day', 'workel_show_late_tasks', 'workel_show_project_status', 'workel_show_tasks', 'workel_show_team_load']);
   for (const tool of withCard) expect(tool._meta).toEqual({ ui: { resourceUri: CARD_URI }, 'ui/resourceUri': CARD_URI });
 
   const { contents } = await client.readResource({ uri: CARD_URI });
-  expect(contents).toEqual([{ uri: CARD_URI, mimeType: CARD_MIME_TYPE, text: CARD_PAGE, _meta: { ui: { prefersBorder: true } } }]);
+  expect(contents).toEqual([{ uri: CARD_URI, mimeType: CARD_MIME_TYPE, text: CARD_PAGE, _meta: { ui: { prefersBorder: false } } }]);
 });
 
 it('still answers the address a client kept from before a deploy', async () => {

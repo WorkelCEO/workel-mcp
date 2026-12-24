@@ -30,7 +30,7 @@ import {
 } from './conventions';
 
 /** The API's own limit on one message. */
-const MAX_MESSAGE_CHARS = 4000;
+export const MAX_MESSAGE_CHARS = 4000;
 
 const CHATS_NOTE =
   'Only project chats that the person this connection acts as is in: direct messages, private ' +

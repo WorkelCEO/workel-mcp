@@ -30,6 +30,8 @@ import { workelGetContact, workelListContacts } from './workel_contacts';
 import { workelGetNote, workelListNotes } from './workel_notes';
 import { workelGetRunningTimer } from './workel_timer';
 import { workelShowBoard, workelShowDay, workelShowTasks } from './show';
+import { workelShowFollowUps, workelShowFormResults, workelShowHours } from './showMine';
+import { workelShowLateTasks, workelShowProjectStatus, workelShowTeamLoad } from './showWork';
 import { workelGetForm, workelListBookings, workelListFormResponses, workelListForms } from './workel_forms_bookings';
 
 export const READ_TOOLS: ToolFactory[] = [
@@ -65,6 +67,12 @@ export const READ_TOOLS: ToolFactory[] = [
   workelShowTasks,
   workelShowBoard,
   workelShowDay,
+  workelShowLateTasks,
+  workelShowTeamLoad,
+  workelShowProjectStatus,
+  workelShowFollowUps,
+  workelShowHours,
+  workelShowFormResults,
 ];
 
 export * from './conventions';

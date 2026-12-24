@@ -56,6 +56,12 @@ const EXPECTED_NAMES = [
   'workel_show_tasks',
   'workel_show_board',
   'workel_show_day',
+  'workel_show_late_tasks',
+  'workel_show_team_load',
+  'workel_show_project_status',
+  'workel_show_follow_ups',
+  'workel_show_hours',
+  'workel_show_form_results',
 ];
 
 const EXPECTED_SCOPES: Record<string, string | undefined> = {
@@ -94,6 +100,12 @@ const EXPECTED_SCOPES: Record<string, string | undefined> = {
   workel_show_tasks: 'read:tasks',
   workel_show_board: 'read:tasks',
   workel_show_day: 'read:events',
+  workel_show_late_tasks: 'read:tasks',
+  workel_show_team_load: 'read:tasks',
+  workel_show_project_status: 'read:tasks',
+  workel_show_follow_ups: 'read:contacts',
+  workel_show_hours: 'read:time',
+  workel_show_form_results: 'read:forms',
 };
 
 describe('the registry is exactly the twenty planned read tools', () => {
@@ -104,8 +116,8 @@ describe('the registry is exactly the twenty planned read tools', () => {
     expect(names).toHaveLength(EXPECTED_NAMES.length);
   });
 
-  it('has exactly thirty-two entries — a smuggled-in extra tool (write or otherwise) fails this', () => {
-    expect(registry()).toHaveLength(32);
+  it('has exactly thirty-eight entries — a smuggled-in extra tool (write or otherwise) fails this', () => {
+    expect(registry()).toHaveLength(38);
   });
 
   it('every tool name starts with workel_', () => {

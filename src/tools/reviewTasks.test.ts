@@ -5,7 +5,7 @@ import { workelReviewTasks } from './reviewTasks';
 
 const page = (data: unknown[]) => ({ data, meta: { next_cursor: null } });
 const ROUTES: Record<string, unknown> = {
-  '/projects': page([{ id: 'p1', name: 'Website' }, { id: 'p2', name: 'Hiring' }]),
+  '/projects': page([{ id: 'p1', name: 'Website', emoji: '🚀' }, { id: 'p2', name: 'Hiring' }]),
   '/projects/p1': { data: { id: 'p1', name: 'Website' } },
   '/projects/p1/cards': page([{ id: 'c1', name: 'To do', is_done: false, order: 0 }]),
   '/members': page([{ id: 'u1', name: 'Ana', email: 'ana@example.test' }]),
@@ -39,7 +39,7 @@ it('gives every draft a key of its own', async () => {
 });
 
 it('offers projects to pick from only when none was given', async () => {
-  expect((await review({})).projects).toEqual([{ id: 'p1', name: 'Website' }, { id: 'p2', name: 'Hiring' }]);
+  expect((await review({})).projects).toEqual([{ id: 'p1', name: 'Website', emoji: '🚀' }, { id: 'p2', name: 'Hiring', emoji: null }]);
   expect(await review({ project_id: 'p1' })).not.toHaveProperty('projects');
   expect(await review({ new_project_name: 'Launch' })).toMatchObject({ new_project_name: 'Launch' });
 });
