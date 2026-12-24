@@ -416,7 +416,7 @@ describe('workel_create_event', () => {
   });
 });
 
-describe('the full tool registry — read + write — is exactly the planned 55 tools', () => {
+describe('the full tool registry — read + write — is exactly the planned 62 tools', () => {
   const EXPECTED_NAMES = [
     'workel_whoami',
     'workel_list_projects',
@@ -433,6 +433,7 @@ describe('the full tool registry — read + write — is exactly the planned 55 
     'workel_create_task',
     'workel_create_tasks',
     'workel_review_tasks',
+    'workel_review_message',
     'workel_update_task',
     'workel_create_task_comment',
     'workel_create_event',
@@ -473,13 +474,19 @@ describe('the full tool registry — read + write — is exactly the planned 55 
     'workel_show_tasks',
     'workel_show_board',
     'workel_show_day',
+    'workel_show_late_tasks',
+    'workel_show_team_load',
+    'workel_show_project_status',
+    'workel_show_follow_ups',
+    'workel_show_hours',
+    'workel_show_form_results',
   ];
 
-  it('has the exact 55 names, no more, no fewer', () => {
+  it('has the exact 62 names, no more, no fewer', () => {
     const client = makeClient(jest.fn());
     const allNames = [...READ_TOOLS, ...WRITE_TOOLS].map((factory) => factory(client).name);
 
     expect(new Set(allNames)).toEqual(new Set(EXPECTED_NAMES));
-    expect(allNames).toHaveLength(55);
+    expect(allNames).toHaveLength(62);
   });
 });

@@ -117,7 +117,7 @@ export const workelReviewTasks: ToolFactory = (client) =>
         ...(newProject !== undefined ? { new_project_name: newProject } : {}),
         ...(choosing
           ? {
-              projects: [...names.projects].slice(0, MAX_PROJECT_CHOICES).map(([id, name]) => ({ id, name })),
+              projects: [...names.projects].slice(0, MAX_PROJECT_CHOICES).map(([id, name]) => ({ id, name, emoji: names.emojis.get(id) ?? null })),
               more_projects: names.projects.size > MAX_PROJECT_CHOICES,
             }
           : {}),

@@ -142,7 +142,7 @@ base URL: https://api.workel.com/api/public/v1
 workspace: Acme Inc
 key: ci-key
 scopes: read:projects, read:tasks
-11 tools would register: workel_whoami, workel_list_projects, workel_get_project, workel_list_project_columns, workel_list_tasks, workel_get_task, workel_list_task_comments, workel_list_task_activity, workel_search, workel_show_tasks, workel_show_board
+14 tools would register: workel_whoami, workel_list_projects, workel_get_project, workel_list_project_columns, workel_list_tasks, workel_get_task, workel_list_task_comments, workel_list_task_activity, workel_search, workel_show_tasks, workel_show_board, workel_show_late_tasks, workel_show_team_load, workel_show_project_status
 write budget: 30/30 remaining this minute
 ```
 
@@ -197,10 +197,16 @@ include the scope listed. List tools return 25 results per call by default
 | `workel_show_tasks` | `read:tasks` | Show a list of tasks as a [card](#cards), soonest due first. `due_from` and `due_by` include the day given. |
 | `workel_show_board` | `read:tasks`, and `read:projects` | Show a project's board as a card: its columns, the open tasks in each, and a count of the finished ones. |
 | `workel_show_day` | `read:events` | Show one calendar day as a card: every event on it, repeating and several-day ones included, and the tasks due that day (with `read:tasks`). |
+| `workel_show_late_tasks` | `read:tasks` | Show late tasks as a card where each gets a new day or a tick, all saved at once. The key owner's own by default. |
+| `workel_show_team_load` | `read:tasks`, and `read:members` | Show how busy each person is, by the same rules as the Team page, with up to two tasks to move to someone with room. |
+| `workel_show_project_status` | `read:tasks`, and `read:projects` | Show what is done, late, next and finished lately in a project; the card can save it as a doc. |
+| `workel_show_follow_ups` | `read:contacts` | Show the contacts whose follow-up day has come, longest waiting first. Never shows an email or a phone number. |
+| `workel_show_hours` | `read:time` | Show the key owner's own tracked time over seven days, per day and project. Nobody else's. |
+| `workel_show_form_results` | `read:forms` | Show a form's answers, counted, with the newest written ones. Questions about names, emails, dates and files are left out. |
 
 ### Write tools
 
-Twenty-three, and they register only when **both** gates pass: the key carries the
+Twenty-four, and they register only when **both** gates pass: the key carries the
 tool's scope (`write:*`, or `delete:events`) **and** `WORKEL_ENABLE_WRITES=true` is set. Either
 one alone registers nothing, so a read-only install never sees them.
 
@@ -223,6 +229,7 @@ one alone registers nothing, so a read-only install never sees them.
 | `workel_add_project_column` | `write:projects` | Add a column to the end of a project's board; returns its id for use as a task's `column_id`. |
 | `workel_create_doc` | `write:docs` | Create a doc shared with the team, its body written from Markdown, in a project or on the workspace. A doc cannot be changed afterwards with these tools. |
 | `workel_post_chat_message` | `write:chat` | Post plain text to a project chat **as the key's creator**: everyone in the chat is notified and sees that person's name. No mentions, files, replies or threads. |
+| `workel_review_message` | `write:chat`, and `read:chat` | Show a chat message as a [card](#cards) to edit first. Sends nothing itself: the person presses Send. |
 | `workel_upload_file` | `write:files` | Add a file to a project's files by passing its **content**, into the project's root folder or a `folder_id`. The same storage and file-type rules as task attachments. |
 | `workel_create_contact` | `write:contacts` | Add a contact, always shared with the whole workspace, with its company, emails, phones, tags, notes and a follow-up day. |
 | `workel_update_contact` | `write:contacts` | Change a contact. `emails`, `phones` and `tags` each **replace** the whole list. A contact cannot be made private here. |
@@ -250,7 +257,7 @@ once people have it open, so there is no way to edit one from outside. One day o
 own.
 
 The hosted server at `mcp.workel.com` runs with writes enabled, so all
-fifty-five tools are available there — subject to the scopes the connected key
+sixty-two tools are available there — subject to the scopes the connected key
 actually holds, and to the workspace's plan: on a plan where connected AI
 tools are read-only, the write tools are not offered at all and
 `workel_whoami` reports `key.write_access: false`. `write:attachments` is a
@@ -266,20 +273,29 @@ for contacts, notes, forms and bookings (`read:contacts`, `write:contacts`,
 ### Cards
 
 In a client that supports [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview)
-(Claude and ChatGPT do), the three `workel_show_*` tools and `workel_review_tasks` answer with a card in
-the chat instead of plain text. A task can be marked done, or reopened, from any
-card, and moved to the column before or after it on a board. Elsewhere the same
-tools return the same data as text.
+(Claude and ChatGPT do), the `workel_show_*` tools and the two `workel_review_*` tools answer with a card in
+the chat instead of plain text. The cards look like Workel, in light and dark,
+whatever the client's own style. Elsewhere the same tools return the same data
+as text. What a card can do:
+
+- **Tasks, board, day, project status:** mark a task done or reopen it. On a board, move it to the next or previous column. Save a status as a doc.
+- **Late tasks:** pick today or next Monday for each, or tick it off, then save once.
+- **Who is busy:** hand up to two tasks to someone with room. Each task is read again first, and left alone if it changed hands.
+- **Follow-ups:** log a call, and move the follow-up day.
+- **Hours:** add time to a day that has none. It is logged from 9:00 in the person's own time zone.
+- **Message:** edit the text, pick the chat, send.
 
 `workel_review_tasks` is the step before tasks exist. Its Create button sends one
 idempotency key per draft, so pressing it twice, reopening the conversation or
 also saying yes in the chat does not create the tasks again; a draft older than
-23 hours has no button, because the API forgets a key after a day.
+23 hours has no button, because the API forgets a key after a day. The Send button
+of `workel_review_message`, and the buttons that log a call, add time or save a
+doc, work the same way.
 
-A card adds no authority. Its buttons ask the client to call
-`workel_update_task`, `workel_create_tasks` or `workel_create_project`, with this connection's own scopes and whatever approval
-the client normally asks for, and they are not drawn where the tool is not
-offered (a read-only key or plan, or writes switched off). The card page loads
+A card adds no authority. Its buttons ask the client to call a tool from the
+lists above, such as `workel_update_task`, with this connection's own scopes and
+whatever approval the client normally asks for, and they are not drawn where the
+tool is not offered (a read-only key or plan, or writes switched off). The card page loads
 nothing from the network and holds no data of its own: `resources/read` returns
 the same document to everyone, and the tool's result fills it. After a change
 the card tells the model what was pressed, so the conversation stays right.

@@ -29,12 +29,18 @@ const FOUR_SCOPE_TOOLS = [
   'workel_show_board',
   'workel_show_day',
   'workel_show_tasks',
+  'workel_show_late_tasks',
+  'workel_show_team_load',
+  'workel_show_project_status',
 ].sort();
 // With the startup check skipped there are no scopes to filter by, so every
 // read tool registers, including the ones the four scopes above do not reach.
 const EVERY_READ_TOOL = [
   ...FOUR_SCOPE_TOOLS,
   'workel_list_time_entries',
+  'workel_show_follow_ups',
+  'workel_show_hours',
+  'workel_show_form_results',
   'workel_list_activity',
   'workel_list_docs',
   'workel_get_doc',
@@ -200,7 +206,7 @@ describe('boot: scope-gated tool registration', () => {
     expect(stdout).not.toHaveBeenCalled();
   });
 
-  it('registers all fifteen tools when the key carries all four read scopes', async () => {
+  it('registers all eighteen tools when the key carries all four read scopes', async () => {
     const fetchMock = jest.fn().mockResolvedValue(jsonResponse(200, meResponseBody({ scopes: ALL_READ_SCOPES })));
     const { deps } = makeHarness({ WORKEL_API_KEY: API_KEY }, fetchMock);
 
@@ -209,7 +215,7 @@ describe('boot: scope-gated tool registration', () => {
     expect(result!.toolNames.sort()).toEqual(FOUR_SCOPE_TOOLS);
   });
 
-  it('still registers exactly fifteen tools when the key ALSO carries write:tasks — a write scope alone registers no write tool', async () => {
+  it('still registers exactly eighteen tools when the key ALSO carries write:tasks — a write scope alone registers no write tool', async () => {
     const fetchMock = jest
       .fn()
       .mockResolvedValue(jsonResponse(200, meResponseBody({ scopes: [...ALL_READ_SCOPES, 'write:tasks'] })));

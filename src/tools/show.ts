@@ -23,7 +23,7 @@ import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, NOT_FOUND_NOTE, isoDateSchema
 /** The API's own largest page: these calls want the whole set, not a page of it. */
 export const PAGE_SIZE = 100;
 /** How far one card reads. The API lists tasks by id, so sorting needs them all; past this the count reads "or more". */
-const MAX_PAGES = 3;
+export const MAX_PAGES = 3;
 const MAX_ROWS = 20;
 const MAX_ROWS_PER_COLUMN = 8;
 
@@ -48,19 +48,23 @@ interface CardTask {
   column_id: string | null;
   column: string | null;
   project: string | null;
+  /** The project's own mark, from an API that sends it. */
+  emoji: string | null;
   assignees: string[];
 }
 
 /** Called with no context, a card offers no button and looks nothing else up. */
 export const NOTHING_ELSE: ToolContext = { can: () => false };
 
-interface Names {
+export interface Names {
   projects: Map<string, string>;
+  /** Project id to emoji, for the projects that have one. */
+  emojis: Map<string, string>;
   members: Map<string, string>;
 }
 
 /** `YYYY-MM-DD` moved by whole days. The API's due filters are exclusive; the arguments here include the day named. */
-function shiftDay(day: string, by: number): string {
+export function shiftDay(day: string, by: number): string {
   const date = new Date(`${day}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + by);
   return date.toISOString().slice(0, 10);
@@ -72,7 +76,7 @@ export const daySchema = isoDateSchema.refine((day) => {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(day);
 }, 'must be a real calendar day, YYYY-MM-DD');
 
-async function readTasks(
+export async function readTasks(
   client: WorkelApiClient,
   filters: Record<string, string | number | boolean | undefined>,
   maxPages = MAX_PAGES
@@ -94,23 +98,27 @@ async function readTasks(
  * that fails, costs the card a name and never the answer.
  */
 export async function readNames(client: WorkelApiClient, context: ToolContext, want: { projects: boolean }): Promise<Names> {
-  const read = async <T extends { id: string; name: string }>(path: string, tool: string): Promise<Map<string, string>> => {
-    if (!context.can(tool)) return new Map();
+  const read = async <T extends { id: string; name: string }>(path: string, tool: string): Promise<T[]> => {
+    if (!context.can(tool)) return [];
     try {
       const result = await client.get<WireCursorPage<T>>(path, { limit: PAGE_SIZE });
-      return new Map(result.data.data.map((row) => [row.id, row.name]));
+      return result.data.data;
     } catch {
-      return new Map();
+      return [];
     }
   };
   const [projects, members] = await Promise.all([
-    want.projects ? read<WireProject>('/projects', 'workel_list_projects') : new Map<string, string>(),
+    want.projects ? read<WireProject>('/projects', 'workel_list_projects') : [],
     read<WireMember>('/members', 'workel_list_members'),
   ]);
-  return { projects, members };
+  return {
+    projects: new Map(projects.map((row) => [row.id, row.name])),
+    emojis: new Map(projects.flatMap((row) => (row.emoji ? [[row.id, row.emoji]] : []))),
+    members: new Map(members.map((row) => [row.id, row.name])),
+  };
 }
 
-function toCardTask(task: Task, names: Names): CardTask {
+export function toCardTask(task: Task, names: Names): CardTask {
   return {
     id: task.id,
     title: task.title,
@@ -122,12 +130,13 @@ function toCardTask(task: Task, names: Names): CardTask {
     column_id: task.column_id,
     column: task.column?.name ?? null,
     project: task.project_id === null ? null : names.projects.get(task.project_id) ?? null,
+    emoji: task.project_id === null ? null : names.emojis.get(task.project_id) ?? null,
     assignees: task.assignee_ids.flatMap((id) => names.members.get(id) ?? []),
   };
 }
 
 /** Soonest due first, undated last, then by priority. */
-function byUrgency(a: Task, b: Task): number {
+export function byUrgency(a: Task, b: Task): number {
   const when = (task: Task): string => `${task.due_date ?? '9999-12-31'} ${task.due_time ?? '99:99'}`;
   const rank = (task: Task): number => {
     const at = PRIORITY_ORDER.indexOf(task.priority ?? '');
@@ -137,7 +146,7 @@ function byUrgency(a: Task, b: Task): number {
 }
 
 /** What every card carries: which one it is, whether its buttons would work, and where they must act. */
-function cardBase(card: 'tasks' | 'board' | 'day', context: ToolContext): Record<string, unknown> {
+export function cardBase(card: string, context: ToolContext): Record<string, unknown> {
   return {
     card,
     can_update: context.can('workel_update_task'),
@@ -254,6 +263,7 @@ export const workelShowBoard: ToolFactory = (client) =>
       return jsonToolResult({
         ...cardBase('board', context),
         title: project.data.data.name,
+        emoji: project.data.data.emoji ?? null,
         project_id: projectId,
         columns: summary,
         tasks: tasks.map((task) => toCardTask(task, names)),

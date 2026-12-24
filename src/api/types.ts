@@ -23,6 +23,8 @@ export interface WireProject {
   id: string;
   name: string;
   description: string | null;
+  /** The project's mark. Optional: an API from before 2026-12-24 does not send it. */
+  emoji?: string | null;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -186,6 +188,8 @@ export interface WireTask {
   parent_task_id?: string | null;
   subtask_count?: number;
   url?: string;
+  // Added on 2026-12-24, read by the project status card only.
+  completed_at?: string | null;
 }
 
 /** How a task repeats. `weekdays` is Monday to Friday. */
@@ -604,7 +608,8 @@ export interface WireForm {
   status: string;
   response_count: number;
   last_response_at: string | null;
-  questions?: { id: string; label: string; type: string; required: boolean }[];
+  /** `options` (the choices, as words) only from an API since 2026-12-24. */
+  questions?: { id: string; label: string; type: string; required: boolean; options?: string[] }[];
   created_at: string | null;
   updated_at: string | null;
 }
