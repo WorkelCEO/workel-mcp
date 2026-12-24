@@ -200,7 +200,7 @@ include the scope listed. List tools return 25 results per call by default
 
 ### Write tools
 
-Twenty-two, and they register only when **both** gates pass: the key carries the
+Twenty-three, and they register only when **both** gates pass: the key carries the
 tool's scope (`write:*`, or `delete:events`) **and** `WORKEL_ENABLE_WRITES=true` is set. Either
 one alone registers nothing, so a read-only install never sees them.
 
@@ -208,6 +208,7 @@ one alone registers nothing, so a read-only install never sees them.
 |---|---|---|
 | `workel_create_task` | `write:tasks` | Create a task, placed by exactly one of `column_id`, `project_id` or `parent_task_id` (a subtask). Takes `start_date` and a repeat rule (`recurrence`, `recurrence_interval`). |
 | `workel_create_tasks` | `write:tasks` | Create up to 25 tasks in one project or column with a single call. Everything is checked before anything is created; the call spends one unit of the write budget. |
+| `workel_review_tasks` | `write:tasks` | Show up to 25 draft tasks as a [card](#cards) to check first. Creates nothing itself: the person unticks what they do not want and presses Create. For an existing project, a new one (`new_project_name`, with `write:projects`), or one picked on the card. |
 | `workel_update_task` | `write:tasks` | Update fields on an existing task, including finishing or reopening it (`completed`), changing how it repeats, moving it to another column (`column_id`, which may belong to a different project) and reassigning it (`assignee_ids`, which **replaces** the set rather than adding to it). Cover image and attachments are not writable here — use `workel_upload_task_attachment` for files; there is no way to set a cover image over this API. |
 | `workel_create_task_comment` | `write:comments` | Add a plain-text comment to a task. No @-mentions; the API rejects the request outright if a mention field is sent. |
 | `workel_create_event` | `write:events` | Create a calendar event: timed (`start_time`/`end_time`), all day (`all_day: true`), or over several days (`end_day`). `repeat_interval` is required whenever `repeat` is anything but `none`. |
@@ -249,7 +250,7 @@ once people have it open, so there is no way to edit one from outside. One day o
 own.
 
 The hosted server at `mcp.workel.com` runs with writes enabled, so all
-fifty-four tools are available there — subject to the scopes the connected key
+fifty-five tools are available there — subject to the scopes the connected key
 actually holds, and to the workspace's plan: on a plan where connected AI
 tools are read-only, the write tools are not offered at all and
 `workel_whoami` reports `key.write_access: false`. `write:attachments` is a
@@ -265,14 +266,19 @@ for contacts, notes, forms and bookings (`read:contacts`, `write:contacts`,
 ### Cards
 
 In a client that supports [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview)
-(Claude and ChatGPT do), the three `workel_show_*` tools answer with a card in
+(Claude and ChatGPT do), the three `workel_show_*` tools and `workel_review_tasks` answer with a card in
 the chat instead of plain text. A task can be marked done, or reopened, from any
 card, and moved to the column before or after it on a board. Elsewhere the same
 tools return the same data as text.
 
+`workel_review_tasks` is the step before tasks exist. Its Create button sends one
+idempotency key per draft, so pressing it twice, reopening the conversation or
+also saying yes in the chat does not create the tasks again; a draft older than
+23 hours has no button, because the API forgets a key after a day.
+
 A card adds no authority. Its buttons ask the client to call
-`workel_update_task`, with this connection's own scopes and whatever approval
-the client normally asks for, and they are not drawn where that tool is not
+`workel_update_task`, `workel_create_tasks` or `workel_create_project`, with this connection's own scopes and whatever approval
+the client normally asks for, and they are not drawn where the tool is not
 offered (a read-only key or plan, or writes switched off). The card page loads
 nothing from the network and holds no data of its own: `resources/read` returns
 the same document to everyone, and the tool's result fills it. After a change

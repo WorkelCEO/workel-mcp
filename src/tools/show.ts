@@ -21,7 +21,7 @@ import { defineTool, type ToolContext, type ToolFactory } from './defineTool';
 import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, NOT_FOUND_NOTE, isoDateSchema, jsonToolResult } from './conventions';
 
 /** The API's own largest page: these calls want the whole set, not a page of it. */
-const PAGE_SIZE = 100;
+export const PAGE_SIZE = 100;
 /** How far one card reads. The API lists tasks by id, so sorting needs them all; past this the count reads "or more". */
 const MAX_PAGES = 3;
 const MAX_ROWS = 20;
@@ -30,11 +30,11 @@ const MAX_ROWS_PER_COLUMN = 8;
 const PRIORITY_VALUES = ['low', 'medium', 'high', 'urgent', 'none'] as const;
 const PRIORITY_ORDER = ['urgent', 'high', 'medium', 'low'];
 
-const CARD_NOTE =
+export const CARD_NOTE =
   'Where the app can show it, the person sees the result as a card with buttons, so do not write the ' +
   'same rows out again: add only what the card does not say. If no card appears, answer in text. ';
 
-const titleSchema = z.string().max(80).optional().describe('Heading for the card, in the person\'s language, such as "Due today".');
+export const titleSchema = z.string().max(80).optional().describe('Heading for the card, in the person\'s language, such as "Due today".');
 
 /** One task as a card shows it: names, not ids, and nothing a card has no room for. */
 interface CardTask {
@@ -52,7 +52,7 @@ interface CardTask {
 }
 
 /** Called with no context, a card offers no button and looks nothing else up. */
-const NOTHING_ELSE: ToolContext = { can: () => false };
+export const NOTHING_ELSE: ToolContext = { can: () => false };
 
 interface Names {
   projects: Map<string, string>;
@@ -67,7 +67,7 @@ function shiftDay(day: string, by: number): string {
 }
 
 /** The regex admits 2026-02-31, which the arithmetic above would silently move into March. */
-const daySchema = isoDateSchema.refine((day) => {
+export const daySchema = isoDateSchema.refine((day) => {
   const date = new Date(`${day}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(day);
 }, 'must be a real calendar day, YYYY-MM-DD');
@@ -93,7 +93,7 @@ async function readTasks(
  * Names for the ids on a task. A nicety: a key without the scope, or a lookup
  * that fails, costs the card a name and never the answer.
  */
-async function readNames(client: WorkelApiClient, context: ToolContext, want: { projects: boolean }): Promise<Names> {
+export async function readNames(client: WorkelApiClient, context: ToolContext, want: { projects: boolean }): Promise<Names> {
   const read = async <T extends { id: string; name: string }>(path: string, tool: string): Promise<Map<string, string>> => {
     if (!context.can(tool)) return new Map();
     try {

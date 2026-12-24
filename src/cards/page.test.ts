@@ -20,9 +20,9 @@ describe('the card page', () => {
     expect(script).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/);
   });
 
-  it('changes data only through workel_update_task', () => {
+  it('changes data only through the update tool and the two the Create button needs', () => {
     const tools = new Set(script.match(/workel_[a-z_]+/g));
-    expect([...tools].sort()).toEqual(['workel_show_board', 'workel_show_day', 'workel_show_tasks', 'workel_update_task']);
+    expect([...tools].sort()).toEqual(['workel_create_project', 'workel_create_tasks', 'workel_show_board', 'workel_show_day', 'workel_show_tasks', 'workel_update_task']);
   });
 
   it('has an address that follows its content', () => {

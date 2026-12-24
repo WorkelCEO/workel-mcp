@@ -22,11 +22,11 @@ async function connect(server: McpServer): Promise<Client> {
 }
 
 it('points each card tool, and no other, at a page the server serves', async () => {
-  const client = await connect(buildServer(api, { scopes: ['read:tasks', 'read:events', 'read:projects'] }, READ_TOOLS));
+  const client = await connect(buildServer(api, { scopes: ['read:tasks', 'read:events', 'read:projects', 'write:tasks'] }, [...READ_TOOLS, ...WRITE_TOOLS]));
   const { tools } = await client.listTools();
   const withCard = tools.filter((tool) => tool._meta?.ui !== undefined);
 
-  expect(withCard.map((tool) => tool.name).sort()).toEqual(['workel_show_board', 'workel_show_day', 'workel_show_tasks']);
+  expect(withCard.map((tool) => tool.name).sort()).toEqual(['workel_review_tasks', 'workel_show_board', 'workel_show_day', 'workel_show_tasks']);
   for (const tool of withCard) expect(tool._meta).toEqual({ ui: { resourceUri: CARD_URI }, 'ui/resourceUri': CARD_URI });
 
   const { contents } = await client.readResource({ uri: CARD_URI });

@@ -43,6 +43,7 @@ import { workelUploadTaskAttachment } from './uploadAttachment';
 import { workelLogTime } from './logTime';
 import { workelAddProjectColumn, workelCreateProject } from './createProject';
 import { workelCreateTasks } from './createTasks';
+import { workelReviewTasks } from './reviewTasks';
 import { workelDeleteEvent, workelUpdateEvent } from './changeEvent';
 import { workelCreateDoc } from './workel_docs';
 import { workelPostChatMessage } from './workel_chat';
@@ -66,6 +67,8 @@ import type { ToolFactory } from './defineTool';
 export const WRITE_TOOLS: ToolFactory[] = [
   workelCreateTask,
   workelCreateTasks,
+  // Creates nothing itself: here because its card's button does, so it is offered only where that can work.
+  workelReviewTasks,
   workelUpdateTask,
   workelCreateTaskComment,
   workelCreateEvent,

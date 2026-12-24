@@ -1,10 +1,10 @@
 /**
  * The page behind every Workel card: one self-contained HTML document that a
  * client supporting MCP Apps (Claude, ChatGPT) shows in a sandboxed frame
- * under a `workel_show_*` call.
+ * under a `workel_show_*` or `workel_review_tasks` call.
  *
  * It draws what the tool returned (`structuredContent`, built in
- * `../tools/show.ts`) and talks to the client only through the MCP Apps bridge:
+ * `../tools/show.ts` and `../tools/reviewTasks.ts`) and talks to the client only through the MCP Apps bridge:
  * JSON-RPC over postMessage, spec 2026-01-26. It makes no network request and
  * loads nothing, so it declares no CSP origins and the client's default policy
  * (no outside connections at all) stays in force. A button asks the client to
@@ -33,6 +33,7 @@ const STYLE = String.raw`
   --late: #b04428; --late-dot: #d9603f;
   --done: #2c7a4d; --done-dot: #4bb87c;
   --risk-dot: #e0a33e; --meeting-dot: #4a90d9;
+  --press: #1a1a1a; --on-press: #fff;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
@@ -43,6 +44,7 @@ const STYLE = String.raw`
   --well: var(--color-background-secondary, rgba(255, 255, 255, .05));
   --ring: var(--color-ring-primary, #a99cff);
   --late: #ee9a80; --done: #7fd0a3;
+  --press: #f1f1ef; --on-press: #1a1a1a;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -64,6 +66,8 @@ button {
   background: transparent; color: var(--ink); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
 }
 button:hover { background: var(--well); }
+button.primary { border-color: transparent; background: var(--press); color: var(--on-press); }
+button.primary:hover { background: var(--press); opacity: .88; }
 button:disabled, button[aria-disabled] { opacity: .55; cursor: default; }
 button.plain { border-color: transparent; color: var(--ink-muted); }
 header .plain { margin-right: -12px; }
@@ -95,9 +99,22 @@ a.name:hover { text-decoration: underline; }
 .column .row { display: block; padding: 10px 2px; }
 .column .quiet { padding: 6px 2px; font-size: 13px; }
 .actions { display: flex; gap: 6px; margin-top: 8px; }
+label { cursor: pointer; }
+input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--ring); cursor: inherit; }
+label.row { align-items: flex-start; }
+label.row input { margin-top: 1px; }
+.off .name, .off .detail, .off .meta { opacity: .5; }
+.detail { display: -webkit-box; margin-top: 2px; font-size: 13px; color: var(--ink-muted); overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+fieldset { margin: 12px 0 0; padding: 0; border: 0; min-width: 0; }
+legend { padding: 0 0 6px; font-size: 13px; font-weight: 500; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px 4px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; }
+.choice:hover { background: var(--well); }
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.foot p { flex: 1 1 200px; margin: 0; }
 .bone { height: 14px; margin: 14px 0; border-radius: 4px; background: var(--line); }
 @media (pointer: coarse) {
-  button { min-height: 44px; }
+  button, .choice { min-height: 44px; }
   button.square { width: 44px; }
 }
 @media (max-width: 420px) {
@@ -119,6 +136,7 @@ const SCRIPT = String.raw`
   var abilities = {};     // what the client lets a card do
   var open = {};          // lists shown in full
   var state = {};         // task id -> { busy, error, note }
+  var draft = {};         // the review card: { off, project, busy, error, made, failed, tries }
   var changes = [];       // told to the model, so it knows what was pressed
 
   // --- the bridge ---------------------------------------------------------
@@ -195,9 +213,10 @@ const SCRIPT = String.raw`
 
   function show(result) {
     var next = structured(result);
-    if (result.isError || !next || !TOOL[next.card]) { say(words(result)); return; }
+    if (result.isError || !next || !(TOOL[next.card] || next.card === 'review')) { say(words(result)); return; }
     data = next;
     state = {};
+    draft = { off: {}, project: next.project || null, tries: 0, made: [], failed: [] };
     draw();
   }
 
@@ -489,6 +508,191 @@ const SCRIPT = String.raw`
     if (!data.columns.length) into.appendChild(el('p', 'quiet', 'This project has no columns yet.'));
   }
 
+  // --- the review card ----------------------------------------------------
+
+  // The API keeps an idempotency key for a day. Past that, the button could
+  // create the same tasks a second time, so an older draft has none.
+  var DRAFT_LIFE = 23 * 3600000;
+
+  function count(n) { return n + (n === 1 ? ' task' : ' tasks'); }
+  function chosen() {
+    if (draft.failed.length) return draft.failed;
+    return data.tasks.filter(function (task, i) { return !draft.off[i]; });
+  }
+
+  function create() {
+    var sending = chosen();
+    var target = draft.project;
+    if (draft.busy || !sending.length || !(target || data.new_project_name)) return;
+    draft.busy = true;
+    draft.error = '';
+    draw();
+    // One key per draft, whatever is ticked: the first press that reached
+    // Workel is the only one that creates. A second round is only ever for
+    // what the first one reported as not created.
+    var key = data.draft_id + (draft.tries ? '-' + (draft.tries + 1) : '');
+    var ready = target ? Promise.resolve() : callTool('workel_create_project', {
+      name: data.new_project_name, idempotency_key: data.draft_id + '-project'
+    }).then(function (result) {
+      var made = structured(result) || {};
+      if (!made.id) throw new Error('Workel did not say which project it created.');
+      draft.project = { id: made.id, name: made.name || data.new_project_name };
+      tell('created the project "' + draft.project.name + '" (' + made.id + ').');
+    });
+    ready.then(function () {
+      var args = { tasks: sending, idempotency_key: key };
+      if (data.column) args.column_id = data.column.id;
+      else args.project_id = draft.project.id;
+      return callTool('workel_create_tasks', args);
+    }).then(function (result) {
+      var saved = structured(result) || {};
+      var missed = (saved.errors || []).map(function (one) { return one.index; });
+      var made = saved.tasks || [];
+      sending.filter(function (task, i) { return missed.indexOf(i) === -1; }).forEach(function (task, i) {
+        draft.made.push({ task: task, url: (made[i] || {}).url });
+      });
+      draft.failed = sending.filter(function (task, i) { return missed.indexOf(i) !== -1; });
+      draft.tries += 1;
+      draft.busy = false;
+      tell('created ' + count(made.length) + ' from the draft: ' + made.map(function (task) {
+        return '"' + task.title + '" (' + task.id + ')';
+      }).join(', ') + '.' + (draft.failed.length ? ' ' + count(draft.failed.length) + ' could not be created.' : '') +
+        ' Do not create them again.');
+      draw();
+    }).catch(function (error) {
+      draft.busy = false;
+      if (/already used with a different/i.test(error.message)) {
+        draft.closed = 'Tasks were already created from this draft. Ask in the chat to add others.';
+      } else draft.error = 'That did not go through. ' + (error.message || '');
+      draw();
+    });
+  }
+
+  function draftMeta(task) {
+    var meta = taskMeta({
+      due_date: task.due_date, due_time: task.due_time, priority: task.priority,
+      assignees: (task.assignee_ids || []).map(function (id) { return data.assignees[id] || 'A member'; })
+    });
+    if (task.recurrence) {
+      var every = { daily: 'day', weekdays: 'weekday', weekly: 'week', monthly: 'month', yearly: 'year' }[task.recurrence];
+      var step = task.recurrence_interval || 1;
+      meta.appendChild(el('span', '', 'Every ' + (step > 1 ? step + ' ' + every + 's' : every)));
+    }
+    return meta;
+  }
+
+  function draftText(task, url) {
+    var what = el('div', 'what');
+    what.appendChild(name(task.title, url));
+    if (task.description) what.appendChild(el('div', 'detail', task.description));
+    var meta = draftMeta(task);
+    if (meta.childNodes.length) what.appendChild(meta);
+    return what;
+  }
+
+  function drawReview(into) {
+    var done = draft.made.length > 0;
+    var old = !done && Date.now() - Date.parse(data.drafted_at) > DRAFT_LIFE;
+    var may = data.can_create && abilities.serverTools && !old && !draft.closed;
+    var settled = done || !may;
+    var place = draft.project ? draft.project.name : data.new_project_name;
+
+    if (done) {
+      var tag = el('span', 'tag good', count(draft.made.length) + ' created' + (place ? ' in ' + place : ''));
+      into.appendChild(tag);
+    } else if (place) {
+      into.appendChild(el('p', 'note', data.new_project_name ? 'For a new project, ' + place
+        : 'For ' + place + (data.column && data.column.name ? ', in ' + data.column.name : '')));
+    }
+
+    // Every task is listed, with no "show more": nobody should create what they did not see.
+    var rows = el('ul');
+    if (done) {
+      draft.made.forEach(function (one) {
+        var row = el('li', 'row');
+        row.appendChild(draftText(one.task, one.url));
+        rows.appendChild(row);
+      });
+      draft.failed.forEach(function (task) {
+        var row = el('li', 'row');
+        var what = draftText(task);
+        what.appendChild(el('div', 'meta problem', 'Not created'));
+        row.appendChild(what);
+        rows.appendChild(row);
+      });
+    } else data.tasks.forEach(function (task, i) {
+      var item = el('li');
+      var row = el(settled ? 'div' : 'label', 'row' + (draft.off[i] ? ' off' : ''));
+      if (!settled) {
+        var box = el('input');
+        box.type = 'checkbox';
+        box.checked = !draft.off[i];
+        box.disabled = !!draft.busy;
+        box.setAttribute('data-key', 'pick-' + i);
+        box.setAttribute('aria-label', task.title);
+        // In place, not a redraw: that would read the whole card out again.
+        box.addEventListener('change', function () {
+          draft.off[i] = !box.checked;
+          row.className = 'row' + (box.checked ? '' : ' off');
+          ready();
+        });
+        row.appendChild(box);
+      }
+      row.appendChild(draftText(task));
+      item.appendChild(row);
+      rows.appendChild(item);
+    });
+    into.appendChild(rows);
+
+    if (data.projects && !settled) {
+      var group = el('fieldset');
+      group.appendChild(el('legend', '', 'Which project are they for?'));
+      var choices = el('div', 'choices');
+      data.projects.forEach(function (project) {
+        var choice = el('label', 'choice');
+        var dot = el('input');
+        dot.type = 'radio';
+        dot.name = 'project';
+        dot.checked = !!draft.project && draft.project.id === project.id;
+        dot.disabled = !!draft.busy;
+        dot.setAttribute('data-key', 'project-' + project.id);
+        dot.addEventListener('change', function () { draft.project = project; ready(); });
+        choice.appendChild(dot);
+        choice.appendChild(el('span', '', project.name));
+        choices.appendChild(choice);
+      });
+      group.appendChild(choices);
+      if (data.more_projects) group.appendChild(el('p', 'note', 'For another project, name it in the chat.'));
+      into.appendChild(group);
+    }
+
+    var foot = el('div', 'foot');
+    var press = button('', 'primary', create);
+    press.setAttribute('data-key', 'create');
+    var hint = el('p', 'note');
+    function ready() {
+      var n = chosen().length;
+      var placed = draft.project || data.new_project_name;
+      var project = !draft.project && data.new_project_name;
+      press.textContent = draft.busy ? 'Creating' : done ? 'Try ' + count(n) + ' again'
+        : 'Create ' + (project ? 'project and ' : '') + count(n);
+      if (draft.busy || !n || !placed) press.setAttribute('aria-disabled', 'true');
+      else press.removeAttribute('aria-disabled');
+      hint.className = draft.error ? 'note problem' : 'note';
+      hint.textContent = draft.error || (draft.busy ? '' : !n ? 'Tick at least one task.' : !placed ? 'Pick a project first.'
+        : done ? '' : 'Nothing is created until you press this.');
+    }
+    if (may && (!done || draft.failed.length)) {
+      ready();
+      foot.appendChild(press);
+      foot.appendChild(hint);
+      into.appendChild(foot);
+    } else if (!done || draft.closed) {
+      into.appendChild(el('p', 'note', draft.closed || (old ? 'This draft is more than a day old. Ask in the chat for a new one.'
+        : 'To create these, say so in the chat.')));
+    }
+  }
+
   function heading() {
     var header = el('header');
     header.appendChild(document.getElementById('mark').content.cloneNode(true));
@@ -498,7 +702,8 @@ const SCRIPT = String.raw`
       title = Math.abs(daysAway(data.date)) < 2 ? dayName(data.date) + ' · ' + full : full;
     }
     header.appendChild(el('h1', '', title));
-    if (abilities.serverTools) {
+    // A draft lives only in this conversation: there is nothing to fetch again.
+    if (abilities.serverTools && TOOL[data.card]) {
       var again = button('Refresh', 'plain', refresh);
       again.setAttribute('data-key', 'refresh');
       header.appendChild(again);
@@ -517,6 +722,7 @@ const SCRIPT = String.raw`
     card.appendChild(heading());
     if (data.card === 'tasks') drawTasks(card);
     else if (data.card === 'day') drawDay(card);
+    else if (data.card === 'review') drawReview(card);
     else drawBoard(card);
 
     // A redraw must not lose the reader's place or the keyboard's.
