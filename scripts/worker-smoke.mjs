@@ -206,6 +206,15 @@ async function main() {
       promptText.slice(0, 300)
     );
 
+    const cardUri = listedText.match(/ui:\/\/workel\/cards\/[0-9a-f]+/)?.[0];
+    const cardPage = await rpc({ jsonrpc: '2.0', id: 6, method: 'resources/read', params: { uri: cardUri } }, good);
+    const cardText = await cardPage.text();
+    check(
+      'the card page the tools point at is served as an MCP Apps view',
+      cardUri !== undefined && cardPage.status === 200 && cardText.includes('text/html;profile=mcp-app') && cardText.includes('<!DOCTYPE html>'),
+      cardText.slice(0, 300)
+    );
+
     const meCalls = upstreamCalls.filter((call) => call.path === '/api/public/v1/me' && call.authorization === `Bearer ${GOOD_BEARER}`);
     check('the bearer is verified once, not once per request', meCalls.length === 1, `saw ${meCalls.length}`);
     // Local workerd reports no caller address, so nothing is forwarded here;

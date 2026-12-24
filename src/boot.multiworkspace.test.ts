@@ -79,10 +79,10 @@ describe('write tools reach the shipped server', () => {
         'workel_update_event',
       ])
     );
-    // Twelve reads (workel_search included), plus the six writes that write:tasks, write:comments and
+    // Fifteen reads (workel_search and the three cards included), plus the six writes that write:tasks, write:comments and
     // write:events reach. Not workel_delete_event: that needs delete:events.
     expect(result?.toolNames).not.toContain('workel_delete_event');
-    expect(result?.toolNames).toHaveLength(18);
+    expect(result?.toolNames).toHaveLength(21);
   });
 
   it('withholds them when the flag is absent, even though the key carries write scopes', async () => {
@@ -91,7 +91,7 @@ describe('write tools reach the shipped server', () => {
     const result = await boot(deps);
 
     // Gate (b) of the double opt-in: scopes alone must never be enough.
-    expect(result?.toolNames).toHaveLength(12);
+    expect(result?.toolNames).toHaveLength(15);
     expect(result?.toolNames).not.toContain('workel_create_task');
   });
 
@@ -104,7 +104,7 @@ describe('write tools reach the shipped server', () => {
     const result = await boot(deps);
 
     // Gate (a): the flag is local consent, the key's scopes are the authority.
-    expect(result?.toolNames).toHaveLength(12);
+    expect(result?.toolNames).toHaveLength(15);
   });
 });
 
@@ -133,8 +133,8 @@ describe('several workspaces from one server', () => {
 
     const result = await boot(deps);
 
-    // Three workspaces, still twelve tools — the context cost does not scale.
-    expect(result?.toolNames).toHaveLength(12);
+    // Three workspaces, still fifteen tools — the context cost does not scale.
+    expect(result?.toolNames).toHaveLength(15);
   });
 
   it('de-duplicates a key repeated across both env vars', async () => {
