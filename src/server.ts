@@ -14,7 +14,7 @@
  * task) for where a transport gets chosen and attached.
  */
 
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult, GetPromptResult, ToolAnnotations as SdkToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { ZodTypeAny } from 'zod';
 import type { WorkelApiClient } from './api/client';
@@ -25,6 +25,7 @@ import { redact } from './api/redact';
 import { VERSION } from './version';
 import { SERVER_INSTRUCTIONS } from './tools/conventions';
 import { availablePrompts } from './prompts';
+import { CARD_MIME_TYPE, CARD_PAGE, CARD_RESOURCE_META, CARD_URI, CARD_URI_TEMPLATE } from './cards/page';
 
 /**
  * The set of Public API v1 scopes the caller's API key currently carries.
@@ -80,7 +81,12 @@ function toSdkToolResult(result: ToolResult): CallToolResult {
  */
 type RegisterToolMethod = (
   name: string,
-  config: { description?: string; inputSchema?: Record<string, ZodTypeAny>; annotations?: SdkToolAnnotations },
+  config: {
+    description?: string;
+    inputSchema?: Record<string, ZodTypeAny>;
+    annotations?: SdkToolAnnotations;
+    _meta?: Record<string, unknown>;
+  },
   handler: (args: Record<string, unknown>) => Promise<CallToolResult>
 ) => unknown;
 
@@ -170,6 +176,7 @@ export function buildWorkspaceServer(
   );
   const registerTool = server.registerTool.bind(server) as unknown as RegisterToolMethod;
   const registeredNames: string[] = [];
+  const registeredTools = new Map<string, ToolDescriptor>();
 
   for (const factory of tools) {
     // One descriptor per workspace: each closes over its own workspace's
@@ -187,12 +194,18 @@ export function buildWorkspaceServer(
       : { [WORKSPACE_ARG]: workspaceArgSchema(registry.labels), ...sample.inputSchema };
 
     registeredNames.push(sample.name);
+    registeredTools.set(sample.name, sample);
     registerTool(
       sample.name,
       {
         description: sample.description,
         inputSchema,
         annotations: sample.annotations,
+        // Where the client finds the card that draws this tool's result. The
+        // flat key is the same thing for clients built before the 2026-01-26 spec.
+        ...(sample.ui !== undefined
+          ? { _meta: { ui: { resourceUri: sample.ui.resourceUri }, 'ui/resourceUri': sample.ui.resourceUri } }
+          : {}),
       },
       async (args) => {
         try {
@@ -223,7 +236,15 @@ export function buildWorkspaceServer(
           const descriptor = byWorkspaceId.get(entry.id) as ToolDescriptor;
           // `workspace` is this layer's addressing argument — the tools know
           // nothing about it, so it never reaches their handlers.
-          return toSdkToolResult(await descriptor.handler(registry.isSingle ? args : toolArgs));
+          return toSdkToolResult(
+            await descriptor.handler(registry.isSingle ? args : toolArgs, {
+              can: (name) => {
+                const tool = registeredTools.get(name);
+                return tool !== undefined && isPermitted(tool, { scopes: entry.scopes });
+              },
+              ...(registry.isSingle ? {} : { workspace: entry.label }),
+            })
+          );
         } catch (err) {
           /**
            * The last line of defence before a throwable becomes model-visible
@@ -241,8 +262,23 @@ export function buildWorkspaceServer(
   }
 
   registerPrompts(server, registeredNames, registry);
+  if ([...registeredTools.values()].some((tool) => tool.ui !== undefined)) registerCardPage(server);
 
   return server;
+}
+
+/**
+ * Serves the card page the `workel_show_*` tools point at. It is the same
+ * public, data-free document for everyone; what fills it is the tool's result.
+ */
+function registerCardPage(server: McpServer): void {
+  const read = (uri: URL) => ({
+    contents: [{ uri: uri.href, mimeType: CARD_MIME_TYPE, text: CARD_PAGE, _meta: CARD_RESOURCE_META }],
+  });
+  const config = { title: 'Workel card', mimeType: CARD_MIME_TYPE, _meta: CARD_RESOURCE_META };
+  server.registerResource('workel_card', CARD_URI, config, read);
+  // An address from before the last deploy: answered with the current page.
+  server.registerResource('workel_card_earlier', new ResourceTemplate(CARD_URI_TEMPLATE, { list: undefined }), config, read);
 }
 
 /**

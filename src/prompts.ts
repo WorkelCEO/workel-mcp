@@ -200,11 +200,21 @@ export const PROMPTS: PromptDescriptor[] = [
       if (has('workel_list_members')) {
         steps.push('List the members. Suggest an assignee only where the goal or a title names one; otherwise leave tasks unassigned.');
       }
-      steps.push('Show me the whole plan as a list and ask me to confirm or change it. Create nothing yet.');
+      const review = has('workel_review_tasks');
+      const newProject = has('workel_create_project');
       steps.push(
-        'After a clear yes' +
-          (has('workel_create_project') ? ', create the project with workel_create_project if a new one is needed, then' : ',') +
-          ' create the tasks with ONE workel_create_tasks call (up to 25; a second call for the rest), and give me the project\'s and the tasks\' urls.',
+        review
+          ? 'Show me the tasks with ONE workel_review_tasks call (up to 25), with project_id for an existing project' +
+              (newProject ? ' or new_project_name for a new one' : '') +
+              '. Create nothing yet: I create them from its card, and then you are done.'
+          : 'Show me the whole plan as a list and ask me to confirm or change it. Create nothing yet.',
+      );
+      steps.push(
+        'After a clear yes' + (review ? ' in the chat, only if I did not use the card' : '') +
+          (newProject ? ', create the project with workel_create_project if a new one is needed, then' : ',') +
+          ' create the tasks with ONE workel_create_tasks call (up to 25; a second call for the rest)' +
+          (review ? ', using the draft_id as workel_review_tasks describes' : '') +
+          ', and give me the project\'s and the tasks\' urls.',
       );
       return compose(
         'Plan a project in Workel for this goal: ' + quoted(args.goal ?? '') + '.',

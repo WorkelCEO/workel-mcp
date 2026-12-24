@@ -287,7 +287,7 @@ describe('doctor counts the write tools the same way boot registers them', () =>
     const out = await report({});
 
     expect(out).toMatch(/tools would register: (?!.*workel_create_task)/);
-    expect(out).toContain('5 write tools are off');
+    expect(out).toContain('6 write tools are off');
     expect(out).toContain('WORKEL_ENABLE_WRITES=true');
     expect(out).toContain('workel_add_project_column');
   });

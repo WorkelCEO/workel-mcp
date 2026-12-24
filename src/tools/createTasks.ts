@@ -42,7 +42,8 @@ const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const DESCRIPTION =
   'Create up to 25 tasks in ONE project or column with a single call: a plan, a checklist, the ' +
-  'action items from a meeting. Give EXACTLY ONE of project_id (the tasks go in its first open ' +
+  'action items from a meeting. When the person has not seen the tasks yet, propose them with ' +
+  'workel_review_tasks instead. Give EXACTLY ONE of project_id (the tasks go in its first open ' +
   'column) or column_id, and tasks: a list where each has a title and may have description, ' +
   'priority, due_date and start_date (YYYY-MM-DD), due_time (HH:MM, needs due_date), assignee_ids, ' +
   'recurrence and recurrence_interval. Everything is checked before anything is created: one ' +
@@ -53,7 +54,7 @@ const DESCRIPTION =
   IDEMPOTENCY_NOTE + ' ' +
   UNTRUSTED_CONTENT_NOTE;
 
-const TASK_SCHEMA = z.object({
+export const TASK_SCHEMA = z.object({
   title: z.string().min(1).max(500),
   description: z.string().optional(),
   priority: z.enum(PRIORITY_VALUES).optional(),
@@ -75,6 +76,28 @@ interface CreateTasksArgs {
 
 function hasOwn(obj: object, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+/** What the server would drop without a word, or null when every task is sound. */
+export function lostField(tasks: Array<z.infer<typeof TASK_SCHEMA>>): string | null {
+  const orphanTime = tasks.findIndex((task) => task.due_time !== undefined && task.due_date === undefined);
+  if (orphanTime !== -1) {
+    return (
+      `tasks[${orphanTime}] has due_time without due_date. The server drops a time with no day, so ` +
+      'that task would be created with no time and no indication why. Give it a due_date, or ' +
+      'omit due_time.'
+    );
+  }
+  const orphanInterval = tasks.findIndex(
+    (task) => task.recurrence_interval !== undefined && task.recurrence === undefined
+  );
+  if (orphanInterval !== -1) {
+    return (
+      `tasks[${orphanInterval}] has recurrence_interval without recurrence. Give it a recurrence ` +
+      '(daily, weekdays, weekly, monthly or yearly), or omit recurrence_interval.'
+    );
+  }
+  return null;
 }
 
 function rejection(text: string): ToolResult {
@@ -115,23 +138,8 @@ export const workelCreateTasks: ToolFactory = (client) =>
         );
       }
 
-      const orphanTime = input.tasks.findIndex((task) => task.due_time !== undefined && task.due_date === undefined);
-      if (orphanTime !== -1) {
-        return rejection(
-          `tasks[${orphanTime}] has due_time without due_date. The server drops a time with no day, so ` +
-            'that task would be created with no time and no indication why. Give it a due_date, or ' +
-            'omit due_time.'
-        );
-      }
-      const orphanInterval = input.tasks.findIndex(
-        (task) => task.recurrence_interval !== undefined && task.recurrence === undefined
-      );
-      if (orphanInterval !== -1) {
-        return rejection(
-          `tasks[${orphanInterval}] has recurrence_interval without recurrence. Give it a recurrence ` +
-            '(daily, weekdays, weekly, monthly or yearly), or omit recurrence_interval.'
-        );
-      }
+      const lost = lostField(input.tasks);
+      if (lost !== null) return rejection(lost);
 
       // Each entry goes through the SAME mapper a single create uses, so the
       // renames (title -> title_text, due_date -> end_date, assignee_ids ->

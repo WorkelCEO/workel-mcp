@@ -44,7 +44,19 @@ export interface ToolAnnotations {
   openWorldHint?: boolean;
 }
 
-export type ToolHandler = (args: Record<string, unknown>) => Promise<ToolResult>;
+/**
+ * What a handler may know about the call beyond its arguments. Only the
+ * `workel_show_*` tools read it: a card must not offer a button for a tool this
+ * connection does not have, and its buttons must act in the same workspace.
+ */
+export interface ToolContext {
+  /** Whether the named tool is offered here and this workspace's key may use it. */
+  can: (toolName: string) => boolean;
+  /** The workspace the call was addressed to, only when several are connected. */
+  workspace?: string;
+}
+
+export type ToolHandler = (args: Record<string, unknown>, context?: ToolContext) => Promise<ToolResult>;
 
 export interface ToolDescriptor {
   name: string;
@@ -66,6 +78,8 @@ export interface ToolDescriptor {
    * read, and is pointless with none of them). Not combined with `scope`.
    */
   anyScope?: string[];
+  /** The MCP Apps page (a `ui://` resource) that draws this tool's result as a card. */
+  ui?: { resourceUri: string };
 }
 
 /**

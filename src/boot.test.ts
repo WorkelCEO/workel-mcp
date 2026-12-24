@@ -26,6 +26,9 @@ const FOUR_SCOPE_TOOLS = [
   'workel_find_free_time',
   // No scope of its own: any one of read:projects, read:tasks, read:docs, read:files offers it.
   'workel_search',
+  'workel_show_board',
+  'workel_show_day',
+  'workel_show_tasks',
 ].sort();
 // With the startup check skipped there are no scopes to filter by, so every
 // read tool registers, including the ones the four scopes above do not reach.
@@ -197,7 +200,7 @@ describe('boot: scope-gated tool registration', () => {
     expect(stdout).not.toHaveBeenCalled();
   });
 
-  it('registers all twelve tools when the key carries all four read scopes', async () => {
+  it('registers all fifteen tools when the key carries all four read scopes', async () => {
     const fetchMock = jest.fn().mockResolvedValue(jsonResponse(200, meResponseBody({ scopes: ALL_READ_SCOPES })));
     const { deps } = makeHarness({ WORKEL_API_KEY: API_KEY }, fetchMock);
 
@@ -206,7 +209,7 @@ describe('boot: scope-gated tool registration', () => {
     expect(result!.toolNames.sort()).toEqual(FOUR_SCOPE_TOOLS);
   });
 
-  it('still registers exactly twelve tools when the key ALSO carries write:tasks — a write scope alone registers no write tool', async () => {
+  it('still registers exactly fifteen tools when the key ALSO carries write:tasks — a write scope alone registers no write tool', async () => {
     const fetchMock = jest
       .fn()
       .mockResolvedValue(jsonResponse(200, meResponseBody({ scopes: [...ALL_READ_SCOPES, 'write:tasks'] })));

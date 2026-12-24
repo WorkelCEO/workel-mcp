@@ -22,13 +22,14 @@ describe('WRITE_TOOLS registry', () => {
   // The exhaustive list matters more than its length: a tool that mutates
   // workspace data but is missing here would never pass through the D5
   // double opt-in, so it would register on a read-only install.
-  it('contains exactly the twenty-two write tools — no more, no fewer', () => {
+  it('contains exactly the twenty-three write tools — no more, no fewer', () => {
     const names = WRITE_TOOLS.map((factory) => factory(fakeClient()).name);
 
     expect(new Set(names)).toEqual(
       new Set([
         'workel_create_task',
         'workel_create_tasks',
+        'workel_review_tasks',
         'workel_update_task',
         'workel_create_task_comment',
         'workel_create_event',
@@ -51,13 +52,14 @@ describe('WRITE_TOOLS registry', () => {
         'workel_update_note',
       ])
     );
-    expect(names).toHaveLength(22);
+    expect(names).toHaveLength(23);
   });
 
   it('every write tool declares the scope of its endpoint, never a read:* one', () => {
     const scopeByName: Record<string, string> = {
       workel_create_task: 'write:tasks',
       workel_create_tasks: 'write:tasks',
+      workel_review_tasks: 'write:tasks',
       workel_update_task: 'write:tasks',
       workel_create_task_comment: 'write:comments',
       workel_create_event: 'write:events',
@@ -143,7 +145,7 @@ describe('the D5 double opt-in gate, end to end through buildServer', () => {
     const names = registeredToolNames(server);
 
     if (expectWriteToolsRegistered) {
-      expect(names.sort()).toEqual(['workel_create_task', 'workel_create_tasks', 'workel_update_task']);
+      expect(names.sort()).toEqual(['workel_create_task', 'workel_create_tasks', 'workel_review_tasks', 'workel_update_task']);
     } else {
       expect(names).toEqual([]);
     }
