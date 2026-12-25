@@ -33,8 +33,9 @@ It can read your projects, tasks, comments, events and members — including a
 task's cover image, attachments and full history — and it can create tasks,
 comments and events, and update existing tasks: renaming them, changing dates
 and priority, moving them between columns and projects, and changing who they
-are assigned to. It cannot delete anything, and it cannot upload files. Read
-and write permissions are listed separately on the consent screen, so you
+are assigned to. It can also attach files to projects and tasks. The only thing
+it can delete is a calendar event, never a task, project or file. Read, write
+and delete permissions are listed separately on the consent screen, so you
 approve them knowingly rather than discovering them later.
 
 ### Connecting more than one workspace

@@ -160,8 +160,8 @@ export const workelShowTeamLoad: ToolFactory = (client) =>
 
 /** The id of the person this connection acts as. */
 export async function readMe(client: Parameters<ToolFactory>[0]): Promise<string | null> {
-  const me = await client.get<WireItem<{ user: { id: string } | null }>>('/me');
-  return me.data.data.user?.id ?? null;
+  const me = await client.get<{ user: { id: string } | null }>('/me');
+  return me.data.user?.id ?? null;
 }
 
 // --- how a project is going -------------------------------------------------
