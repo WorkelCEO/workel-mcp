@@ -25,9 +25,11 @@ https://mcp.workel.com/mcp
 
 You sign in to Workel, pick one workspace, and you're connected. No install,
 no config file, and no API key — you never see one and neither does Claude.
-Authorizing requires owner or admin on the workspace you choose, and the
-connection is re-checked on every request, so losing that role disconnects it
-without anyone having to remember to revoke a key.
+Any member of the workspace can connect; guests can't. The connection sees and
+does only what you can in Workel, and that is re-checked on every request, so
+leaving the workspace ends it without anyone having to remember to revoke a key.
+An owner or admin can switch member connections off for the whole workspace,
+which pauses them until it is switched back on.
 
 It can read your projects, tasks, comments, events and members — including a
 task's cover image, attachments and full history — and it can create tasks,
