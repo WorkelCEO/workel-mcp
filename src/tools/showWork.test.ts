@@ -13,7 +13,7 @@ const TODAY = '2026-12-24';
 const ALL: ToolContext = { can: () => true };
 const without = (...tools: string[]): ToolContext => ({ can: (tool) => !tools.includes(tool) });
 const page = (data: unknown[], next: string | null = null) => ({ data, meta: { next_cursor: next } });
-const ME = { '/me': { data: { user: { id: 'u1', name: 'Ana' } } } };
+const ME = { '/me': { user: { id: 'u1', name: 'Ana' } } };
 const NAMES = {
   '/projects': page([{ id: 'p1', name: 'Website', emoji: '🚀' }, { id: 'p2', name: 'Hiring' }]),
   '/members': page(['Ana', 'Tom', 'Priya', 'Sam'].map((name, i) => ({ id: `u${i + 1}`, name, email: `${name}@example.test` }))),
@@ -157,7 +157,7 @@ describe('workel_show_hours', () => {
   });
 
   it('refuses rather than show everyone\'s time when it cannot tell who is asking', async () => {
-    await expect(call(workelShowHours, { ...routes, '/me': { data: { user: null } } }, { from: '2026-12-14' })).rejects.toThrow('no person');
+    await expect(call(workelShowHours, { ...routes, '/me': { user: null } }, { from: '2026-12-14' })).rejects.toThrow('no person');
   });
 
   it('offers no tasks where time cannot be logged', async () => {
