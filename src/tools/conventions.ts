@@ -64,7 +64,7 @@ export const SERVER_INSTRUCTIONS =
   'does not have. When the person asks to see something a workel_show_ tool covers, use that one: they ' +
   'answer in one call, as a card where the app can show one. When you propose several tasks, use ' +
   'workel_review_tasks if it is offered, so they can check them first; for a chat message, workel_review_message. When you name a task, give its url so the person can open it. Before deleting ' +
-  'anything, or posting a chat message in someone\'s name, say exactly what will happen and get a ' +
+  'anything, or sending a chat or direct message in someone\'s name, say exactly what will happen and get a ' +
   'clear yes. When the person names something and you do not have its id, use workel_search first; ' +
   'for a person outside the team, use workel_list_contacts. Update tools that take a list replace ' +
   'it whole: read the item first and send every entry to keep.';

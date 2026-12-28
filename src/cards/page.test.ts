@@ -27,7 +27,7 @@ describe('the card page', () => {
     const tools = [...new Set(script.match(/workel_[a-z_]+/g))].sort();
     expect(tools.filter((tool) => !tool.startsWith('workel_show_'))).toEqual([
       'workel_create_doc', 'workel_create_project', 'workel_create_tasks', 'workel_get_task', 'workel_log_contact_activity',
-      'workel_log_time', 'workel_post_chat_message', 'workel_update_contact', 'workel_update_task',
+      'workel_log_time', 'workel_post_chat_message', 'workel_send_direct_message', 'workel_update_contact', 'workel_update_task',
     ]);
     const known = [...READ_TOOLS, ...WRITE_TOOLS].map((factory) => factory({} as WorkelApiClient).name);
     expect(tools.filter((tool) => !known.includes(tool))).toEqual([]);

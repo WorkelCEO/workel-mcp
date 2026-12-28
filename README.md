@@ -184,7 +184,7 @@ include the scope listed. List tools return 25 results per call by default
 | `workel_list_activity` | `read:activity` | The workspace's feed, newest first: who did what to tasks, their comments and projects, filterable by project, person (`actor_id: "me"`) and a `since`/`until` window. Docs, files, events and chat are not in it. |
 | `workel_list_docs` | `read:docs` | List docs shared with the team, by project or by words in the title or body. Private docs are never listed. |
 | `workel_get_doc` | `read:docs` | Read one doc: its words as `text`, close to Markdown. |
-| `workel_list_chats` | `read:chat` | List project chats the key's creator is in. Direct messages, private groups and the team chat are never available. |
+| `workel_list_chats` | `read:chat` | List project chats the key's creator is in. Direct messages, private groups and the team chat can never be read. |
 | `workel_list_chat_messages` | `read:chat` | Read a project chat, newest first, with a `since`/`until` window. |
 | `workel_list_files` | `read:files` | List files shared in projects, by project, folder, or words in the name or inside the file. Private files and chat attachments are never listed. |
 | `workel_get_file` | `read:files` | One file's details, download link and the words inside it (PDF, Word, Excel, PowerPoint, CSV, text). A picture or a scan is reported as `readable: false`, not guessed at. |
@@ -230,9 +230,11 @@ one alone registers nothing, so a read-only install never sees them.
 | `workel_update_time_entry` | `write:time` | Correct one of the key owner's own entries: note, billable, when it started and, once stopped, how long it lasted. Never a teammate's. |
 | `workel_create_project` | `write:projects` | Create a project (public to the workspace) with a unique `name` and an optional `description`. It starts with To Do, In Progress and Completed columns. Refused at the plan's project limit, or when the key's owner may not create projects. |
 | `workel_add_project_column` | `write:projects` | Add a column to the end of a project's board; returns its id for use as a task's `column_id`. |
-| `workel_create_doc` | `write:docs` | Create a doc shared with the team, its body written from Markdown, in a project or on the workspace. A doc cannot be changed afterwards with these tools. |
+| `workel_create_doc` | `write:docs` | Create a doc shared with the team, its body written from Markdown, in a project or on the workspace. |
+| `workel_update_doc` | `write:doc_edits` | Change a doc that exists: replace or remove words (`edits`, each `find` copied exactly and there once), add Markdown at the end or after a heading or paragraph (`add`, `add_after`), or rename it. Made in the live document, so people who have it open see it at once and keep what they are typing. The doc as it was stays in its version history. |
 | `workel_post_chat_message` | `write:chat` | Post plain text to a project chat **as the key's creator**: everyone in the chat is notified and sees that person's name. No mentions, files, replies or threads. |
-| `workel_review_message` | `write:chat`, and `read:chat` | Show a chat message as a [card](#cards) to edit first. Sends nothing itself: the person presses Send. |
+| `workel_send_direct_message` | `write:direct_messages` | Send plain text to one member **as the key's creator**. Send only: the conversation cannot be read back. |
+| `workel_review_message` | `write:chat`, and `read:chat` (`read:members` for a direct message) | Show a message to a project chat or to one person as a [card](#cards) to edit first. Sends nothing itself: the person presses Send. |
 | `workel_upload_file` | `write:files` | Add a file to a project's files by passing its **content**, into the project's root folder or a `folder_id`. The same storage and file-type rules as task attachments. |
 | `workel_create_contact` | `write:contacts` | Add a contact, always shared with the whole workspace, with its company, emails, phones, tags, notes and a follow-up day. |
 | `workel_update_contact` | `write:contacts` | Change a contact. `emails`, `phones` and `tags` each **replace** the whole list. A contact cannot be made private here. |
@@ -243,24 +245,25 @@ one alone registers nothing, so a read-only install never sees them.
 One tool deletes: `workel_delete_event`, behind `delete:events`, a scope of
 its own that a key able to create and edit events does not hold unless it was
 given that too. It, `workel_update_task`, `workel_update_event`,
-`workel_post_chat_message` (which speaks to other people in someone's name
-and cannot be unsent from here), `workel_start_timer` (which can end a timer
-running on something else) and the three tools that overwrite what was there
-(`workel_update_contact`, `workel_update_note`, `workel_update_time_entry`)
+`workel_post_chat_message` and `workel_send_direct_message` (which speak to
+other people in someone's name and cannot be unsent from here), `workel_start_timer` (which can end a timer
+running on something else) and the four tools that overwrite what was there
+(`workel_update_doc`, `workel_update_contact`, `workel_update_note`, `workel_update_time_entry`)
 are annotated `destructiveHint: true`, so a
 client that honours annotations prompts before each call; the read tools are annotated read-only and run
 without one.
 
 No tool renames, archives or deletes a project, a column or a task, and none
-edits or deletes a comment, a doc, a chat message or a file, or deletes a
+edits or deletes a comment, a chat message or a file, or deletes a doc, a
 contact, a note or a time entry: the Public API has no such endpoint. A
 teammate's time entry cannot be changed either. Forms and bookings are read
-only, and mail is not reachable at all. A doc's body belongs to the live editor
-once people have it open, so there is no way to edit one from outside. One day of a repeating event cannot be changed or removed on its
+only, and mail is not reachable at all. A doc's body cannot be replaced whole:
+its `text` leaves out images, comments and formatting, so writing it back would
+delete them. One day of a repeating event cannot be changed or removed on its
 own.
 
 The hosted server at `mcp.workel.com` runs with writes enabled, so all
-sixty-two tools are available there — subject to the scopes the connected key
+sixty-four tools are available there — subject to the scopes the connected key
 actually holds, and to the workspace's plan: on a plan where connected AI
 tools are read-only, the write tools are not offered at all and
 `workel_whoami` reports `key.write_access: false`. `write:attachments` is a
@@ -271,7 +274,10 @@ scopes of the two time tools, for `write:projects`, for `delete:events`, and
 for the docs, chat, files and activity scopes (`read:docs`, `write:docs`,
 `read:chat`, `write:chat`, `read:files`, `write:files`, `read:activity`), and
 for contacts, notes, forms and bookings (`read:contacts`, `write:contacts`,
-`read:notes`, `write:notes`, `read:forms`, `read:bookings`).
+`read:notes`, `write:notes`, `read:forms`, `read:bookings`), and for editing
+docs and sending direct messages (`write:doc_edits`, `write:direct_messages`):
+`write:docs` still only creates docs, and `write:chat` only posts in project
+chats.
 
 ### Cards
 
@@ -286,7 +292,7 @@ as text. What a card can do:
 - **Who is busy:** hand up to two tasks to someone with room. Each task is read again first, and left alone if it changed hands.
 - **Follow-ups:** log a call, and move the follow-up day.
 - **Hours:** add time to a day that has none. It is logged from 9:00 in the person's own time zone.
-- **Message:** edit the text, pick the chat, send.
+- **Message:** edit the text, pick the chat, send. For a direct message the person is fixed.
 
 `workel_review_tasks` is the step before tasks exist. Its Create button sends one
 idempotency key per draft, so pressing it twice, reopening the conversation or

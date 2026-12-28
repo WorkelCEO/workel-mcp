@@ -7,8 +7,8 @@
 
 import { z } from 'zod';
 import { createWorkelApiClient, type FetchLike, type SleepLike } from '../api/client';
-import { DOC_TEXT_CAP, workelCreateDoc, workelGetDoc, workelListDocs } from './workel_docs';
-import { workelListChatMessages, workelListChats, workelPostChatMessage } from './workel_chat';
+import { DOC_TEXT_CAP, workelCreateDoc, workelGetDoc, workelListDocs, workelUpdateDoc } from './workel_docs';
+import { workelListChatMessages, workelListChats, workelPostChatMessage, workelSendDirectMessage } from './workel_chat';
 import { FILE_TEXT_CAP, workelGetFile, workelListFiles, workelUploadFile } from './workel_files';
 import { SEARCH_SCOPES, workelListActivity, workelSearch } from './workel_activity_search';
 import { toolPermitted, type ToolDescriptor } from './defineTool';
@@ -214,11 +214,46 @@ describe('workel_create_doc', () => {
     expect(parses(tool, { name: 'x', text: 'a'.repeat(100000) })).toBe(true);
   });
 
-  it('declares write:docs, is not read-only, and tells the model a doc cannot be edited afterwards', () => {
+  it('declares write:docs, is not read-only, and points at the tool that changes one', () => {
     const tool = workelCreateDoc(makeClient(jest.fn()));
     expect(tool.scope).toBe('write:docs');
     expect(tool.annotations?.readOnlyHint).toBe(false);
-    expect(tool.description).toContain('cannot be changed');
+    expect(tool.description).toContain('workel_update_doc');
+  });
+});
+
+describe('workel_update_doc', () => {
+  it('patches the doc with the edits as given, spaces included, and returns its new text', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(jsonResponse(200, { data: wireDoc({ text: 'We ship in April.' }) }));
+    const edits = [{ find: 'March', replace: 'April' }, { find: ' very', replace: '' }];
+    const result = await call(workelUpdateDoc(makeClient(fetchMock)), { id: 'd/1', edits, add: '## Next', add_after: 'Goals' });
+
+    const { url, init } = lastRequest(fetchMock);
+    expect(init.method).toBe('PATCH');
+    expect(url.pathname).toBe('/api/public/v1/docs/d%2F1');
+    expect(sentBody(fetchMock)).toEqual({ edits, add: '## Next', add_after: 'Goals' });
+    expect(structured(result).text).toBe('We ship in April.');
+  });
+
+  it('asks for something to change before any request', async () => {
+    const fetchMock = jest.fn();
+    for (const args of [{ id: 'd_1' }, { id: 'd_1', edits: [], add: '  ', add_after: 'Goals' }]) {
+      expect((await call(workelUpdateDoc(makeClient(fetchMock)), args)).isError).toBe(true);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('says which edit was refused and what to do about it', async () => {
+    const error = { type: 'invalid_request_error', code: 'text_not_unique', message: 'x', param: 'edits.1.find' };
+    const fetchMock = jest.fn().mockResolvedValue(jsonResponse(422, { error }));
+    const attempt = call(workelUpdateDoc(makeClient(fetchMock)), { id: 'd_1', edits: [{ find: 'a', replace: 'b' }] });
+    await expect(attempt).rejects.toThrow(/more than once[\s\S]*edits\.1\.find/);
+  });
+
+  it('has a scope of its own, and is marked as able to remove what others wrote', () => {
+    const tool = workelUpdateDoc(makeClient(jest.fn()));
+    expect(tool.scope).toBe('write:doc_edits');
+    expect(tool.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false });
   });
 });
 
@@ -278,6 +313,29 @@ describe('workel_list_chat_messages', () => {
     const tool = workelListChatMessages(makeClient(jest.fn()));
     expect(parses(tool, { chat_id: 'c_1', since: 'yesterday' })).toBe(false);
     expect(parses(tool, { since: '2026-12-10' })).toBe(false);
+  });
+});
+
+describe('workel_send_direct_message', () => {
+  it('sends the text to one person and says who that was', async () => {
+    const recipient = { id: 'u_2', name: 'Sam' };
+    const fetchMock = jest.fn().mockResolvedValue(jsonResponse(201, { data: wireMessage({ text: 'On it' }), meta: { recipient } }));
+    const result = await call(workelSendDirectMessage(makeClient(fetchMock)), { user_id: 'u_2', text: 'On it', idempotency_key: 'k' });
+
+    const { url, init } = lastRequest(fetchMock);
+    expect(url.pathname).toBe('/api/public/v1/direct-messages');
+    expect(header(init, 'Idempotency-Key')).toBe('k');
+    expect(sentBody(fetchMock)).toEqual({ user_id: 'u_2', text: 'On it' });
+    expect(structured(result)).toMatchObject({ text: 'On it', recipient, replayed: false });
+  });
+
+  it('refuses blank text before any request, and asks for a yes first', async () => {
+    const fetchMock = jest.fn();
+    const tool = workelSendDirectMessage(makeClient(fetchMock));
+    expect((await call(tool, { user_id: 'u_2', text: '  ' })).isError).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(tool.description).toContain('clear yes');
+    expect(tool.annotations?.destructiveHint).toBe(true);
   });
 });
 

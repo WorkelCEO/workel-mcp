@@ -46,8 +46,8 @@ import { workelCreateTasks } from './createTasks';
 import { workelReviewMessage } from './reviewMessage';
 import { workelReviewTasks } from './reviewTasks';
 import { workelDeleteEvent, workelUpdateEvent } from './changeEvent';
-import { workelCreateDoc } from './workel_docs';
-import { workelPostChatMessage } from './workel_chat';
+import { workelCreateDoc, workelUpdateDoc } from './workel_docs';
+import { workelPostChatMessage, workelSendDirectMessage } from './workel_chat';
 import { workelUploadFile } from './workel_files';
 import { workelCreateContact, workelLogContactActivity, workelUpdateContact } from './workel_contacts';
 import { workelCreateNote, workelUpdateNote } from './workel_notes';
@@ -83,7 +83,9 @@ export const WRITE_TOOLS: ToolFactory[] = [
   workelCreateProject,
   workelAddProjectColumn,
   workelCreateDoc,
+  workelUpdateDoc,
   workelPostChatMessage,
+  workelSendDirectMessage,
   // Sends nothing itself: here for the same reason as workelReviewTasks.
   workelReviewMessage,
   workelUploadFile,
