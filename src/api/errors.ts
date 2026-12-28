@@ -135,6 +135,17 @@ export const API_ERROR_CODES = [
   { code: 'subscription_required', status: 403, type: 'permission_error' }, // Concerns/RefusesLockedWorkspaces.php
   { code: 'storage_quota_exceeded', status: 403, type: 'permission_error' }, // TaskAttachmentsController.php
   { code: 'upload_failed', status: 500, type: 'api_error' }, // TaskAttachmentsController.php
+  // Editing a doc and direct messages, 2026-12-28. The doc codes come from the
+  // collaboration server (yjs-server src/doc-edit.ts) through DocsController.php (update).
+  { code: 'text_not_found', status: 422, type: 'invalid_request_error' },
+  { code: 'text_not_unique', status: 422, type: 'invalid_request_error' },
+  { code: 'line_break', status: 422, type: 'invalid_request_error' },
+  { code: 'place_not_found', status: 422, type: 'invalid_request_error' },
+  { code: 'place_not_unique', status: 422, type: 'invalid_request_error' },
+  { code: 'doc_not_editable', status: 422, type: 'invalid_request_error' },
+  { code: 'doc_too_large', status: 422, type: 'invalid_request_error' },
+  { code: 'editor_unavailable', status: 503, type: 'api_error' }, // DocsController.php (update)
+  { code: 'invalid_recipient', status: 422, type: 'invalid_request_error' }, // DirectMessagesController.php
 ] as const;
 
 export type KnownApiErrorCode = (typeof API_ERROR_CODES)[number]['code'];
@@ -268,6 +279,43 @@ const ERROR_CODE_MESSAGES: Record<KnownApiErrorCode, string> = {
   upload_failed:
     'The server could not store the file. This is a server-side problem, not a problem with the request — ' +
     'retrying once shortly is reasonable.',
+
+  text_not_found:
+    'The doc does not say those words in one piece, so nothing was changed. Read the doc again and copy ' +
+    'find exactly as it reads now, without Markdown marks (#, -, **, link brackets), from inside a single ' +
+    'paragraph, heading, list item or table cell.',
+
+  text_not_unique:
+    'The doc says those words more than once, so nothing was changed. Quote more of the words around the ' +
+    'place you mean, so that find is there exactly once.',
+
+  line_break:
+    'A replacement stays inside its paragraph, so it cannot hold a line break. Nothing was changed. Use ' +
+    'add, with add_after, for new paragraphs.',
+
+  place_not_found:
+    'Nothing in the doc says what add_after says, so nothing was changed. Copy a heading or a few words of ' +
+    'one paragraph exactly, or leave add_after out to add at the end.',
+
+  place_not_unique:
+    'More than one part of the doc says what add_after says, so nothing was changed. Give a whole heading, ' +
+    'or more of the words of the one paragraph you mean.',
+
+  doc_not_editable:
+    'This doc is in an old format that cannot be edited, here or in the app. Nothing was changed, and ' +
+    'retrying will not help. A new doc can be created instead, if the user wants that.',
+
+  doc_too_large:
+    'This doc has reached its size limit, so it takes no changes. Nothing was changed, and retrying will ' +
+    'not help. Suggest continuing in a new doc.',
+
+  editor_unavailable:
+    "The doc's editor did not answer, so it is NOT known whether this edit was made. Read the doc before " +
+    'trying again: sending the same edit twice could add the same text twice.',
+
+  invalid_recipient:
+    'That person cannot be sent a direct message: they are not an active member of this workspace, or they ' +
+    'are the person this connection acts as. Nothing was sent. Call workel_list_members for valid ids.',
 };
 
 /** True for status codes worth an automatic retry (rate limits, server errors) — false for everything else. */

@@ -1,4 +1,4 @@
-/** Views of what does not exist yet: draft tasks, and a message to a chat. */
+/** Views of what does not exist yet: draft tasks, and a message to a chat or a person. */
 export const DRAFT_VIEWS = String.raw`
   // --- draft tasks --------------------------------------------------------
 
@@ -169,9 +169,12 @@ export const DRAFT_VIEWS = String.raw`
     ui.busy = true;
     ui.problem = '';
     draw();
-    callTool('workel_post_chat_message', { chat_id: ui.chat.id, text: text, idempotency_key: data.draft_id }).then(function () {
+    var sending = data.person
+      ? callTool('workel_send_direct_message', { user_id: data.person.id, text: text, idempotency_key: data.draft_id })
+      : callTool('workel_post_chat_message', { chat_id: ui.chat.id, text: text, idempotency_key: data.draft_id });
+    sending.then(function () {
       ui.sent = text;
-      tell('sent this message to the chat "' + ui.chat.name + '" (' + ui.chat.id + '): "' + text + '". Do not send it again.');
+      tell('sent this ' + (data.person ? 'direct message to "' : 'message to the chat "') + ui.chat.name + '" (' + ui.chat.id + '): "' + text + '". Do not send it again.');
     }).catch(function (error) {
       if (usedBefore(error)) ui.closed = 'A message was already sent from this draft. Ask in the chat to write another.';
       else ui.problem = 'Not sent. ' + (error.message || '');
@@ -180,9 +183,9 @@ export const DRAFT_VIEWS = String.raw`
 
   VIEWS.message = {
     icon: 'message',
-    title: function () { return 'Message to your team'; },
+    title: function () { return data.person ? 'Direct message' : 'Message to your team'; },
     draw: function (body, foot) {
-      if (ui.text === undefined) { ui.text = data.text; ui.chat = data.chat || null; }
+      if (ui.text === undefined) { ui.text = data.text; ui.chat = data.person || data.chat || null; }
       var old = !fresh(data.drafted_at);
       var able = may('can_send') && !old && !ui.closed;
       if (ui.sent) {

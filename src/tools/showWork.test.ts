@@ -222,6 +222,18 @@ describe('workel_review_message', () => {
     expect(data.chats.map((one: any) => one.id)).toEqual(['h2', 'h1']);
   });
 
+  it('drafts a direct message to a member, found on whichever page, and to nobody else', async () => {
+    const members = { '/members': (q: Query) => (q.cursor === undefined ? { ...page([{ id: 'u1', name: 'Ada' }]), meta: { next_cursor: 'n' } } : page([{ id: 'u9', name: 'Sam' }])) };
+    const draft = (args: Record<string, unknown>, context = ALL) => call(workelReviewMessage, { ...routes, ...members }, { text: 'Hello', ...args }, context);
+
+    expect((await draft({ user_id: 'u9' })).data).toMatchObject({ card: 'message', can_send: true, person: { id: 'u9', name: 'Sam' }, chats: [] });
+    // Allowed to post in project chats only: the card shows the draft without a Send button.
+    expect((await draft({ user_id: 'u9' }, without('workel_send_direct_message'))).data.can_send).toBe(false);
+    await expect(draft({ user_id: 'stranger' })).rejects.toThrow('not a member');
+    await expect(draft({ user_id: 'u9', project_id: 'p1' })).rejects.toThrow('not both');
+    await expect(draft({ user_id: 'u9' }, without('workel_list_members'))).rejects.toThrow('read:members');
+  });
+
   it('refuses a chat it cannot see, and a connection that cannot look', async () => {
     await expect(review({ chat_id: 'nope' })).rejects.toThrow('workel_list_chats');
     await expect(review({ project_id: 'p9' })).rejects.toThrow('no project chat');
