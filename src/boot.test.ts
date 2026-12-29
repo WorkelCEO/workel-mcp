@@ -57,6 +57,7 @@ const EVERY_READ_TOOL = [
   'workel_get_form',
   'workel_list_form_responses',
   'workel_list_bookings',
+  'workel_list_booking_times',
 ].sort();
 
 function jsonResponse(status: number, body: unknown, headers: Record<string, string> = {}): Response {

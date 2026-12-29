@@ -1,5 +1,5 @@
 /**
- * Forms and bookings, both read only: `GET /forms`, `GET /forms/{id}`,
+ * Reading forms and bookings (`writeForms.ts` and `answerBookings.ts` change them): `GET /forms`, `GET /forms/{id}`,
  * `GET /forms/{id}/responses` (`read:forms`) and `GET /bookings`
  * (`read:bookings`).
  *
@@ -20,7 +20,7 @@ import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema, 
 
 const OUTSIDE_NOTE = 'Answers and guest notes are written by people outside the workspace.';
 
-const FORM_NOT_FOUND_NOTE = 'A form a teammate made, a deleted form and a nonexistent id all return not found.';
+export const FORM_NOT_FOUND_NOTE = 'A form a teammate made, a deleted form and a nonexistent id all return not found.';
 
 /** One answer is usually a line; a long-text answer is still bounded. */
 export const ANSWER_CAP = 2000;
@@ -33,7 +33,7 @@ const LIST_FORMS_DESCRIPTION =
   UNTRUSTED_CONTENT_NOTE;
 
 const GET_FORM_DESCRIPTION =
-  'Read one form with its questions in order: each has id, label, type and required. A response\'s ' +
+  'Read one form with its questions in order: each has id, label, type and required, plus options where it has choices. url is where people fill it in. A response\'s ' +
   'answers name the question they answer by that id. ' +
   FORM_NOT_FOUND_NOTE + ' ' +
   UNTRUSTED_CONTENT_NOTE;
@@ -55,12 +55,13 @@ const LIST_BOOKINGS_DESCRIPTION =
   'for the host to accept), past, or cancelled (which includes declined). Each row has type (the ' +
   'kind of meeting and its length), starts_at, ends_at, guest (name, email, time_zone), the note the ' +
   'guest wrote and event_id, the calendar event holding the time. A teammate\'s bookings are not ' +
-  'listed. Bookings cannot be accepted, declined or cancelled from here. ' +
+  'listed. Answer them with workel_accept_booking, workel_decline_booking and ' +
+  'workel_reschedule_booking where those are offered. ' +
   OUTSIDE_NOTE + ' ' +
   PAGINATION_NOTE + ' ' +
   UNTRUSTED_CONTENT_NOTE;
 
-function shapeForm(form: WireForm): Record<string, unknown> {
+export function shapeForm(form: WireForm): Record<string, unknown> {
   return { ...form, description: form.description === null ? null : truncateText(form.description) };
 }
 
@@ -71,7 +72,7 @@ function shapeResponse(response: WireFormResponse): Record<string, unknown> {
   };
 }
 
-function shapeBooking(booking: WireBooking): Record<string, unknown> {
+export function shapeBooking(booking: WireBooking): Record<string, unknown> {
   return {
     ...booking,
     note: booking.note === null ? null : truncateText(booking.note, ANSWER_CAP),

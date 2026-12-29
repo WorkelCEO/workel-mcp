@@ -145,7 +145,13 @@ export const API_ERROR_CODES = [
   { code: 'doc_not_editable', status: 422, type: 'invalid_request_error' },
   { code: 'doc_too_large', status: 422, type: 'invalid_request_error' },
   { code: 'editor_unavailable', status: 503, type: 'api_error' }, // DocsController.php (update)
-  { code: 'invalid_recipient', status: 422, type: 'invalid_request_error' }, // DirectMessagesController.php
+  { code: 'invalid_recipient', status: 422, type: 'invalid_request_error' }, // DirectMessagesController.php, GroupChatsController.php
+  // Bookings, project changes, forms, group chats and the Trash, 2026-12-29.
+  { code: 'conflict', status: 409, type: 'invalid_request_error' }, // BookingsController.php, DelegatesToWebActions.php
+  { code: 'time_not_free', status: 409, type: 'invalid_request_error' }, // BookingsController.php (reschedule)
+  { code: 'column_not_empty', status: 409, type: 'invalid_request_error' }, // ProjectsController.php (destroyCard)
+  { code: 'last_columns', status: 409, type: 'invalid_request_error' }, // ProjectsController.php (destroyCard)
+  { code: 'name_mismatch', status: 409, type: 'invalid_request_error' }, // TrashController.php
 ] as const;
 
 export type KnownApiErrorCode = (typeof API_ERROR_CODES)[number]['code'];
@@ -314,8 +320,28 @@ const ERROR_CODE_MESSAGES: Record<KnownApiErrorCode, string> = {
     'trying again: sending the same edit twice could add the same text twice.',
 
   invalid_recipient:
-    'That person cannot be sent a direct message: they are not an active member of this workspace, or they ' +
-    'are the person this connection acts as. Nothing was sent. Call workel_list_members for valid ids.',
+    'Nothing was done: somebody named here is not an active member of this workspace, is already in the ' +
+    'chat, or is the person this connection acts as. Call workel_list_members for valid ids.',
+
+  conflict:
+    'Nothing was changed: it is no longer in a state where this can be done. A booking may already be ' +
+    'answered, cancelled or over, or still wait to be accepted before it can move; a form may have been ' +
+    'changed by someone at the same moment. Read it again and tell the user what it says now.',
+
+  time_not_free:
+    'The booking was not moved: that time is not one its booking page offers. Call workel_list_booking_times ' +
+    'and let the user pick one of those.',
+
+  column_not_empty:
+    'The column was not removed because tasks are in it. Ask the user where they should go, move them with ' +
+    'workel_update_task, then try again.',
+
+  last_columns:
+    'The column was not removed: a project keeps at least two columns. This will not succeed by retrying.',
+
+  name_mismatch:
+    'Nothing was deleted: the item with that id is called something else. Read it again, tell the user its ' +
+    'exact name, and ask before trying once more.',
 };
 
 /** True for status codes worth an automatic retry (rate limits, server errors) — false for everything else. */

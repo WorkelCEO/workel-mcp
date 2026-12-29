@@ -32,6 +32,7 @@ import { workelGetRunningTimer } from './workel_timer';
 import { workelShowBoard, workelShowDay, workelShowTasks } from './show';
 import { workelShowFollowUps, workelShowFormResults, workelShowHours } from './showMine';
 import { workelShowLateTasks, workelShowProjectStatus, workelShowTeamLoad } from './showWork';
+import { workelListBookingTimes } from './answerBookings';
 import { workelGetForm, workelListBookings, workelListFormResponses, workelListForms } from './workel_forms_bookings';
 
 export const READ_TOOLS: ToolFactory[] = [
@@ -64,6 +65,7 @@ export const READ_TOOLS: ToolFactory[] = [
   workelGetForm,
   workelListFormResponses,
   workelListBookings,
+  workelListBookingTimes,
   workelShowTasks,
   workelShowBoard,
   workelShowDay,
