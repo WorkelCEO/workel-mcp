@@ -26,7 +26,7 @@ const ANSWER_ANNOTATIONS = {
 const CONFIRM_NOTE = 'The guest is emailed at once, so say who, what and when, and get a clear yes first.';
 
 const TIMES_DESCRIPTION =
-  'List the start times a booking could move to, between from and to (at most 62 days): the times its ' +
+  'List the start times a booking could move to, from `from` up to but not including `to` (at most 62 days; for one day, `to` is the day after): the times its ' +
   'booking page offers, with the host\'s hours, buffers and other meetings respected. time_zone is the ' +
   'host\'s; the times themselves are UTC. ' +
   UNTRUSTED_CONTENT_NOTE;

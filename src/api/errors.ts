@@ -427,7 +427,9 @@ const WIRE_FIELD_TOOL_NAMES: Record<string, string> = {
 function withFieldSuffix(message: string, param: string | null): string {
   if (param === null) return message;
   const toolName = WIRE_FIELD_TOOL_NAMES[param.split('.')[0]];
-  const alias = toolName !== undefined ? ` (the \`${toolName}\` argument)` : '';
+  // `user_ids` keeps its own name everywhere but on tasks.
+  const where = toolName === 'assignee_ids' ? ' of a task tool' : '';
+  const alias = toolName !== undefined ? ` (the \`${toolName}\` argument${where})` : '';
   return `${message} The field the server rejected: \`${param}\`${alias}.`;
 }
 
