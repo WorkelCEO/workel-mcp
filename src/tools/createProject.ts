@@ -13,8 +13,8 @@
  * - `POST /projects/{id}/cards` (`StorePublicCardRequest`): `name` only. The
  *   column goes last and open. 404 for a project this key cannot see.
  *
- * Neither endpoint deletes, renames or reorders anything: there is no such
- * route on the Public API, so there is no such tool.
+ * Changing a project or its columns is `write:project_changes`
+ * (`changeProject.ts`): a scope granted for creating does not cover it.
  */
 
 import { z } from 'zod';
@@ -38,15 +38,14 @@ const CREATE_PROJECT_DESCRIPTION =
   'optional (at most 500 characters). The project is public to the workspace and starts with To Do, ' +
   'In Progress and Completed columns: call workel_list_project_columns for their ids, or ' +
   'workel_add_project_column for more. Refused when the connection owner may not create projects or ' +
-  "the plan's project limit is reached. There is no tool to rename, archive or delete a project. " +
+  "the plan's project limit is reached. " +
   IDEMPOTENCY_NOTE + ' ' +
   UNTRUSTED_CONTENT_NOTE;
 
 const ADD_COLUMN_DESCRIPTION =
   'Add a column (a kanban list) to the end of a project board. Returns its id, usable as column_id ' +
   'when creating or moving a task. The new column is open (not the done column). Names need not be ' +
-  'unique, so check workel_list_project_columns first to avoid a duplicate. There is no tool to ' +
-  'rename, reorder or delete a column. ' +
+  'unique, so check workel_list_project_columns first to avoid a duplicate. ' +
   NOT_FOUND_NOTE + ' ' + IDEMPOTENCY_NOTE + ' ' +
   UNTRUSTED_CONTENT_NOTE;
 

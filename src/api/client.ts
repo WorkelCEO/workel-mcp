@@ -130,10 +130,11 @@ export interface WorkelApiClient {
   /** Never carries `Idempotency-Key` — see the file-level docblock. */
   patch<T = unknown>(path: string, body?: unknown): Promise<WorkelApiResult<T>>;
   /**
-   * `DELETE`. The API answers 204 with no body, so `data` is null: there is
-   * nothing to read back from something that no longer exists.
+   * `DELETE`. `data` is null on a 204: there is nothing to read back from
+   * something that no longer exists. What goes to the Trash answers with what
+   * it was, for T.
    */
-  delete(path: string): Promise<WorkelApiResult<null>>;
+  delete<T = null>(path: string, query?: QueryParams): Promise<WorkelApiResult<T>>;
 }
 
 /**
@@ -569,19 +570,23 @@ export function createWorkelApiClient(deps: WorkelApiClientDeps): WorkelApiClien
     return enqueueWrite(() => performWrite<T>('PATCH', path, body, null));
   }
 
-  async function del(path: string): Promise<WorkelApiResult<null>> {
+  async function del<T = null>(path: string, query?: QueryParams): Promise<WorkelApiResult<T>> {
     // Through the write queue, like every other change. No Idempotency-Key:
     // the API only reads one on a POST, and deleting twice is a 404 the
     // second time, not a second deletion.
     return enqueueWrite(async () => {
-      const url = buildRequestUrl(baseUrl, path);
+      const url = buildRequestUrl(baseUrl, path, query);
       const response = await fetchWithRetry(url, { method: 'DELETE', headers: requestHeaders });
 
       if (!response.ok) {
         return throwMappedError(response);
       }
 
-      return { data: null, requestId: extractRequestId(response) };
+      const requestId = extractRequestId(response);
+      if (response.status === 204) return { data: null as T, requestId };
+      const body = await readResponseBody(response);
+      assertParsedBody(body, requestId);
+      return { data: body as T, requestId };
     });
   }
 

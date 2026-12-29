@@ -25,6 +25,8 @@ export interface WireProject {
   description: string | null;
   /** The project's mark. Optional: an API from before 2026-12-24 does not send it. */
   emoji?: string | null;
+  /** Optional: an API from before 2026-12-29 does not send it. */
+  archived?: boolean;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -33,6 +35,7 @@ export interface Project {
   id: string;
   name: string;
   description: string | null;
+  archived?: boolean;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -609,7 +612,10 @@ export interface WireForm {
   response_count: number;
   last_response_at: string | null;
   /** `options` (the choices, as words) only from an API since 2026-12-24. */
-  questions?: { id: string; label: string; type: string; required: boolean; options?: string[] }[];
+  questions?: { id: string; label: string; type: string; required: boolean; options?: string[]; rows?: string[] }[];
+  /** Where people answer it, and where its maker changes it. On one form only, from an API since 2026-12-29. */
+  url?: string;
+  edit_url?: string;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -636,4 +642,23 @@ export interface WireBooking {
   cancelled_by: string | null;
   cancel_reason: string | null;
   created_at: string | null;
+}
+
+// Group chats (`write:group_chats`): who is in them, never what was said.
+// spec: .../PublicApi/V1/GroupChatResource.php
+export interface WireGroupChat {
+  id: string;
+  name: string | null;
+  members: WirePerson[];
+  created_at: string | null;
+}
+
+// What a delete or a restore answers with (`delete:items`).
+// spec: .../PublicApi/V1/TrashController.php
+export interface WireTrashedItem {
+  id: string;
+  name: string;
+  deleted: boolean;
+  /** After a delete: false only for a blank note, which leaves nothing to bring back. */
+  can_restore?: boolean;
 }

@@ -7,9 +7,9 @@
  * the API key itself and ignores anything a caller could send (D3); this
  * client has no notion of "which workspace" to ask for.
  *
- * A project reachable through this endpoint is never an inbox project, an
- * archived project, or a private one — `ProjectsController::visibleProjects`
- * filters all three out server-side; a project outside that set simply
+ * A project reachable through this endpoint is never an inbox project or a
+ * private one, and never an archived one unless the list asks for those —
+ * `ProjectsController::visibleProjects` filters them out server-side; a project outside that set simply
  * cannot be listed or fetched by id (a foreign/private/archived/nonexistent
  * id all collapse to the same `not_found` — see `errors.ts`'s
  * `not_found` message for why that's by design, not a bug).
@@ -25,8 +25,8 @@ import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema, 
 const SCOPE = 'read:projects';
 
 const LIST_DESCRIPTION =
-  'List the projects this connection can reach: never archived or private projects, nor personal ' +
-  'inboxes. Results are NOT in creation order (ids are random), so a new project can be on any ' +
+  'List the projects this connection can reach: never private projects or personal inboxes, and ' +
+  'archived ones only with archived: true, which lists those instead. Results are NOT in creation order (ids are random), so a new project can be on any ' +
   'page: while next_cursor is not null, keep paging before concluding a project is missing. ' +
   'description is left out here; workel_get_project returns it. ' +
   PAGINATION_NOTE + ' ' +
@@ -47,12 +47,13 @@ export const workelListProjects: ToolFactory = (client) =>
       // projects as "missing" when they sorted onto page two.
       limit: limitSchema.removeDefault().default(MAX_LIST_ITEMS),
       cursor: z.string().optional(),
+      archived: z.boolean().optional(),
     },
     annotations: { ...READ_ANNOTATIONS, title: 'List projects' },
     scope: SCOPE,
     handler: async (args) => {
-      const { limit, cursor } = args as { limit: number; cursor?: string };
-      const result = await client.get<WireCursorPage<WireProject>>('/projects', { limit, cursor });
+      const { limit, cursor, archived } = args as { limit: number; cursor?: string; archived?: boolean };
+      const result = await client.get<WireCursorPage<WireProject>>('/projects', { limit, cursor, archived });
       const items = result.data.data.map((project) =>
         omitLongText(mapProjectFromWire(project) as unknown as Record<string, unknown>)
       );

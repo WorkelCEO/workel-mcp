@@ -52,6 +52,11 @@ import { workelUploadFile } from './workel_files';
 import { workelCreateContact, workelLogContactActivity, workelUpdateContact } from './workel_contacts';
 import { workelCreateNote, workelUpdateNote } from './workel_notes';
 import { workelStartTimer, workelStopTimer, workelUpdateTimeEntry } from './workel_timer';
+import { workelDeleteProjectColumn, workelUpdateProject, workelUpdateProjectColumn } from './changeProject';
+import { workelCreateForm, workelUpdateForm } from './writeForms';
+import { workelAddGroupChatMembers, workelCreateGroupChat, workelListGroupChats } from './workel_group_chats';
+import { workelAcceptBooking, workelDeclineBooking, workelRescheduleBooking } from './answerBookings';
+import { workelDeleteItem, workelRestoreItem } from './trash';
 import type { ToolFactory } from './defineTool';
 
 /**
@@ -82,18 +87,32 @@ export const WRITE_TOOLS: ToolFactory[] = [
   workelUpdateTimeEntry,
   workelCreateProject,
   workelAddProjectColumn,
+  workelUpdateProject,
+  workelUpdateProjectColumn,
+  workelDeleteProjectColumn,
   workelCreateDoc,
   workelUpdateDoc,
   workelPostChatMessage,
   workelSendDirectMessage,
   // Sends nothing itself: here for the same reason as workelReviewTasks.
   workelReviewMessage,
+  // Reads, under the write scope it serves: here so that a read-only server doesn't offer it.
+  workelListGroupChats,
+  workelCreateGroupChat,
+  workelAddGroupChatMembers,
   workelUploadFile,
   workelCreateContact,
   workelUpdateContact,
   workelLogContactActivity,
   workelCreateNote,
   workelUpdateNote,
+  workelCreateForm,
+  workelUpdateForm,
+  workelAcceptBooking,
+  workelDeclineBooking,
+  workelRescheduleBooking,
+  workelDeleteItem,
+  workelRestoreItem,
 ];
 
 /**

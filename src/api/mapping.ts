@@ -422,6 +422,7 @@ export function mapProjectFromWire(project: WireProject): Project {
     id: project.id,
     name: project.name,
     description: project.description,
+    ...(project.archived === undefined ? {} : { archived: project.archived }),
     created_at: project.created_at,
     updated_at: project.updated_at,
   };

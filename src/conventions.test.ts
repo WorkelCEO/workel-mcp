@@ -53,6 +53,7 @@ const EXPECTED_NAMES = [
   'workel_get_form',
   'workel_list_form_responses',
   'workel_list_bookings',
+  'workel_list_booking_times',
   'workel_show_tasks',
   'workel_show_board',
   'workel_show_day',
@@ -96,6 +97,7 @@ const EXPECTED_SCOPES: Record<string, string | undefined> = {
   workel_get_form: 'read:forms',
   workel_list_form_responses: 'read:forms',
   workel_list_bookings: 'read:bookings',
+  workel_list_booking_times: 'read:bookings',
   // Drawn as a card in clients that support MCP Apps.
   workel_show_tasks: 'read:tasks',
   workel_show_board: 'read:tasks',
@@ -116,8 +118,8 @@ describe('the registry is exactly the twenty planned read tools', () => {
     expect(names).toHaveLength(EXPECTED_NAMES.length);
   });
 
-  it('has exactly thirty-eight entries — a smuggled-in extra tool (write or otherwise) fails this', () => {
-    expect(registry()).toHaveLength(38);
+  it('has exactly thirty-nine entries — a smuggled-in extra tool (write or otherwise) fails this', () => {
+    expect(registry()).toHaveLength(39);
   });
 
   it('every tool name starts with workel_', () => {

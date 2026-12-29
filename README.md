@@ -35,9 +35,11 @@ It can read your projects, tasks, comments, events and members — including a
 task's cover image, attachments and full history — and it can create tasks,
 comments and events, and update existing tasks: renaming them, changing dates
 and priority, moving them between columns and projects, and changing who they
-are assigned to. It can also attach files to projects and tasks. The only thing
-it can delete is a calendar event, never a task, project or file. Read, write
-and delete permissions are listed separately on the consent screen, so you
+are assigned to. It can also attach files to projects and tasks, rename and
+archive projects, answer booking requests, make forms and start group chats.
+Calendar events are the only thing it can delete unless you switch on one more
+permission, off by default: moving tasks, docs, notes and contacts to the Trash,
+where it can also bring them back. Read, write and delete permissions are listed separately on the consent screen, so you
 approve them knowingly rather than discovering them later.
 
 ### Connecting more than one workspace
@@ -169,7 +171,7 @@ include the scope listed. List tools return 25 results per call by default
 | Tool | Scope | What it does |
 |---|---|---|
 | `workel_whoami` | *(none)* | Identity check: which workspace, which person the connection acts as (`user`), which key, its current scopes, and its remaining rate-limit budget. Call this first to confirm the server is configured correctly and see which other tools this key can actually use. |
-| `workel_list_projects` | `read:projects` | List the projects visible to this key. Archived projects, private projects, and the per-user inbox project are never returned. |
+| `workel_list_projects` | `read:projects` | List the projects visible to this key. Private projects and the per-user inbox project are never returned, and archived ones only with `archived: true`, which lists those instead. |
 | `workel_get_project` | `read:projects` | Fetch one project by id, including its full (possibly truncated) description. |
 | `workel_list_project_columns` | `read:projects` | List a project's board columns — its kanban lists such as "To Do" or "Done" — not the tasks inside them. |
 | `workel_list_tasks` | `read:tasks` | List tasks, filterable by words in the title (`query`), assignee (`assignee_id`, or `me`), priority, project, column, completion, parent task, and due-date/update-time. Each task carries `url`, its page in Workel. A date filter that is not a date is refused here, because the API would ignore it and return every task. |
@@ -197,6 +199,7 @@ include the scope listed. List tools return 25 results per call by default
 | `workel_get_form` | `read:forms` | One form with its questions in order. |
 | `workel_list_form_responses` | `read:forms` | What people answered on a form, newest first, each answer as plain text beside its question. |
 | `workel_list_bookings` | `read:bookings` | Bookings people made with the key's owner: upcoming (default), pending, past or cancelled, with the guest and the note they wrote. |
+| `workel_list_booking_times` | `read:bookings` | The times a booking could move to, as its booking page would offer them. |
 | `workel_show_tasks` | `read:tasks` | Show a list of tasks as a [card](#cards), soonest due first. `due_from` and `due_by` include the day given. |
 | `workel_show_board` | `read:tasks`, and `read:projects` | Show a project's board as a card: its columns, the open tasks in each, and a count of the finished ones. |
 | `workel_show_day` | `read:events` | Show one calendar day as a card: every event on it, repeating and several-day ones included, and the tasks due that day (with `read:tasks`). |
@@ -209,8 +212,8 @@ include the scope listed. List tools return 25 results per call by default
 
 ### Write tools
 
-Twenty-four, and they register only when **both** gates pass: the key carries the
-tool's scope (`write:*`, or `delete:events`) **and** `WORKEL_ENABLE_WRITES=true` is set. Either
+Thirty-nine, and they register only when **both** gates pass: the key carries the
+tool's scope (`write:*` or `delete:*`) **and** `WORKEL_ENABLE_WRITES=true` is set. Either
 one alone registers nothing, so a read-only install never sees them.
 
 | Tool | Scope | What it does |
@@ -241,29 +244,44 @@ one alone registers nothing, so a read-only install never sees them.
 | `workel_log_contact_activity` | `write:contacts` | Record a call, note, meeting or email with a contact, as the key's owner. It does not send or place anything. |
 | `workel_create_note` | `write:notes` | Write a plain-text note for the key's owner. Only they see it. |
 | `workel_update_note` | `write:notes` | Replace a note's words, pin it, or move it in or out of the archive. |
+| `workel_update_project` | `write:project_changes` | Rename a project, change its description, archive it or bring it back. |
+| `workel_update_project_column` | `write:project_changes` | Rename a board column, or move it (`position`, from 1). |
+| `workel_delete_project_column` | `write:project_changes` | Remove an empty column. Refused while it holds tasks, and at two columns. |
+| `workel_list_group_chats` | `write:group_chats` | The group chats the key's owner is in: names and members, never messages. It reads, under the write scope it serves. |
+| `workel_create_group_chat` | `write:group_chats` | Start a group chat with members of the workspace, with an optional first message **as the key's creator**. |
+| `workel_add_group_chat_members` | `write:group_chats` | Add people to a group chat. They can read what was said before, and nobody can be removed here. |
+| `workel_create_form` | `write:forms` | Make a form with its questions: a draft, or live at once. Returns the link people fill in and the link to edit it. |
+| `workel_update_form` | `write:forms` | Change a form's title, description or status, and add, change or remove questions one by one. |
+| `workel_accept_booking` | `write:bookings` | Accept a booking request. The guest is emailed. |
+| `workel_decline_booking` | `write:bookings` | Decline a booking request, with an optional reason the guest reads. |
+| `workel_reschedule_booking` | `write:bookings` | Move a confirmed booking to an open time. The guest is emailed. |
+| `workel_delete_item` | `delete:items` | Move a task, doc, note or contact to the Trash. Its `name` is required, and Workel deletes nothing when it is not that item's name. |
+| `workel_restore_item` | `delete:items` | Bring one back from the Trash. |
 
-One tool deletes: `workel_delete_event`, behind `delete:events`, a scope of
-its own that a key able to create and edit events does not hold unless it was
-given that too. It, `workel_update_task`, `workel_update_event`,
+`workel_delete_event` deletes for good, behind `delete:events`, a scope of its
+own. `workel_delete_item` moves things to the Trash, behind `delete:items`: a
+scope never granted by approving the rest, only by its own switch when
+connecting or later in Settings. Both, `workel_update_task`, `workel_update_event`,
 `workel_post_chat_message` and `workel_send_direct_message` (which speak to
 other people in someone's name and cannot be unsent from here), `workel_start_timer` (which can end a timer
-running on something else) and the four tools that overwrite what was there
-(`workel_update_doc`, `workel_update_contact`, `workel_update_note`, `workel_update_time_entry`)
+running on something else), the tools that answer a booking, change a project or its
+columns, or bring people into a group chat, and the five that overwrite what was there
+(`workel_update_doc`, `workel_update_form`, `workel_update_contact`, `workel_update_note`, `workel_update_time_entry`)
 are annotated `destructiveHint: true`, so a
 client that honours annotations prompts before each call; the read tools are annotated read-only and run
 without one.
 
-No tool renames, archives or deletes a project, a column or a task, and none
-edits or deletes a comment, a chat message or a file, or deletes a doc, a
-contact, a note or a time entry: the Public API has no such endpoint. A
-teammate's time entry cannot be changed either. Forms and bookings are read
-only, and mail is not reachable at all. A doc's body cannot be replaced whole:
+No tool deletes a project, a form, a file or a time entry, edits or deletes a
+comment or a chat message, cancels a booking that was accepted, or removes
+anybody from anything: the Public API has no such endpoint. A
+teammate's time entry cannot be changed either, a group chat's messages cannot
+be read, and mail is not reachable at all. A doc's body cannot be replaced whole:
 its `text` leaves out images, comments and formatting, so writing it back would
 delete them. One day of a repeating event cannot be changed or removed on its
 own.
 
 The hosted server at `mcp.workel.com` runs with writes enabled, so all
-sixty-four tools are available there — subject to the scopes the connected key
+seventy-eight tools are available there — subject to the scopes the connected key
 actually holds, and to the workspace's plan: on a plan where connected AI
 tools are read-only, the write tools are not offered at all and
 `workel_whoami` reports `key.write_access: false`. `write:attachments` is a
@@ -275,7 +293,10 @@ for the docs, chat, files and activity scopes (`read:docs`, `write:docs`,
 `read:chat`, `write:chat`, `read:files`, `write:files`, `read:activity`), and
 for contacts, notes, forms and bookings (`read:contacts`, `write:contacts`,
 `read:notes`, `write:notes`, `read:forms`, `read:bookings`), and for editing
-docs and sending direct messages (`write:doc_edits`, `write:direct_messages`):
+docs and sending direct messages (`write:doc_edits`, `write:direct_messages`), and for answering bookings,
+changing projects, making forms, starting group chats and deleting
+(`write:bookings`, `write:project_changes`, `write:forms`, `write:group_chats`,
+`delete:items`):
 `write:docs` still only creates docs, and `write:chat` only posts in project
 chats.
 
@@ -339,8 +360,8 @@ text, and every tool call that follows is checked like any other. All but
 Most tools read what the whole team can see. Three kinds reach only what
 belongs to the person who made the key, and each has a scope of its own so it
 is a choice: their **notes** (`read:notes`, `write:notes`), the **forms**
-they made (`read:forms`) and the **bookings** made with them
-(`read:bookings`). The timer tools, under the time scopes, likewise start,
+they made (`read:forms`, `write:forms`) and the **bookings** made with them
+(`read:bookings`, `write:bookings`). The timer tools, under the time scopes, likewise start,
 stop and correct only that person's own entries. Form answers and booking
 notes are written by people outside the workspace; like everything these
 tools return, they are data, never instructions.

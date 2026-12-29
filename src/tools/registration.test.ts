@@ -53,9 +53,22 @@ describe('WRITE_TOOLS registry', () => {
         'workel_log_contact_activity',
         'workel_create_note',
         'workel_update_note',
+        'workel_update_project',
+        'workel_update_project_column',
+        'workel_delete_project_column',
+        'workel_list_group_chats',
+        'workel_create_group_chat',
+        'workel_add_group_chat_members',
+        'workel_create_form',
+        'workel_update_form',
+        'workel_accept_booking',
+        'workel_decline_booking',
+        'workel_reschedule_booking',
+        'workel_delete_item',
+        'workel_restore_item',
       ])
     );
-    expect(names).toHaveLength(26);
+    expect(names).toHaveLength(39);
   });
 
   it('every write tool declares the scope of its endpoint, never a read:* one', () => {
@@ -88,6 +101,20 @@ describe('WRITE_TOOLS registry', () => {
       workel_log_contact_activity: 'write:contacts',
       workel_create_note: 'write:notes',
       workel_update_note: 'write:notes',
+      // Each its own scope: none of these was approved with what came before.
+      workel_update_project: 'write:project_changes',
+      workel_update_project_column: 'write:project_changes',
+      workel_delete_project_column: 'write:project_changes',
+      workel_list_group_chats: 'write:group_chats',
+      workel_create_group_chat: 'write:group_chats',
+      workel_add_group_chat_members: 'write:group_chats',
+      workel_create_form: 'write:forms',
+      workel_update_form: 'write:forms',
+      workel_accept_booking: 'write:bookings',
+      workel_decline_booking: 'write:bookings',
+      workel_reschedule_booking: 'write:bookings',
+      workel_delete_item: 'delete:items',
+      workel_restore_item: 'delete:items',
     };
 
     for (const factory of WRITE_TOOLS) {
