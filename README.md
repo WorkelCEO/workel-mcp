@@ -325,7 +325,7 @@ chats.
 ### Cards
 
 In a client that supports [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview)
-(Claude and ChatGPT do), the `workel_show_*` tools and the `workel_review_*` tools answer with a card in
+(Claude and ChatGPT do, for example), the `workel_show_*` tools and the `workel_review_*` tools answer with a card in
 the chat instead of plain text. The cards look like Workel, in light and dark,
 whatever the client's own style. Elsewhere the same tools return the same data
 as text. What a card can do:
@@ -358,7 +358,7 @@ the card tells the model what was pressed, so the conversation stays right.
 
 ### Events
 
-An app that supports MCP Events (ChatGPT does) can ask to be told when something
+An app that supports MCP Events (ChatGPT is one) can ask to be told when something
 happens in Workel: `events/list`, `events/subscribe` and `events/unsubscribe`, by
 webhook only, offered to a connection that holds `read:alerts`. What can be
 watched: a form is answered, a task is added, finished, late or given to the

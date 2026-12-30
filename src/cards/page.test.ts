@@ -34,6 +34,11 @@ describe('the card page', () => {
     expect(tools.filter((tool) => !known.includes(tool))).toEqual([]);
   });
 
+  it.each([['claude.ai', 'Claude'], ['ChatGPT', 'ChatGPT'], ['Grok', 'Grok'], ['Something else', 'AI']])('calls the app %s %s', (host, name) => {
+    const body = /function appName\(\) \{([\s\S]*?)\n {2}\}/.exec(script)?.[1] ?? '';
+    expect(new Function('host', body)(host)).toBe(name);
+  });
+
   it('has an address that follows its content', () => {
     expect(CARD_URI).toMatch(/^ui:\/\/workel\/cards\/[0-9a-f]{12}$/);
   });

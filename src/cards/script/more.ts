@@ -164,7 +164,7 @@ export const MORE_VIEWS = String.raw`
   // --- what was changed ---------------------------------------------------
 
   function appName() {
-    return /claude/i.test(host) ? 'Claude' : /chatgpt|openai/i.test(host) ? 'ChatGPT' : 'AI';
+    return /claude/i.test(host) ? 'Claude' : /chatgpt|openai/i.test(host) ? 'ChatGPT' : /grok/i.test(host) ? 'Grok' : 'AI';
   }
 
   function changed(one) {
