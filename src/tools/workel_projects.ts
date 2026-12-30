@@ -25,7 +25,7 @@ import { READ_ANNOTATIONS, UNTRUSTED_CONTENT_NOTE, jsonToolResult, limitSchema, 
 const SCOPE = 'read:projects';
 
 const LIST_DESCRIPTION =
-  'List the projects this connection can reach: never private projects or personal inboxes, and ' +
+  'List the projects this connection can reach: private projects and the person\'s own Inbox only where they allowed it (private: true, inbox: true), and ' +
   'archived ones only with archived: true, which lists those instead. Results are NOT in creation order (ids are random), so a new project can be on any ' +
   'page: while next_cursor is not null, keep paging before concluding a project is missing. ' +
   'description is left out here; workel_get_project returns it. ' +

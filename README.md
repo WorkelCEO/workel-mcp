@@ -171,7 +171,7 @@ include the scope listed. List tools return 25 results per call by default
 | Tool | Scope | What it does |
 |---|---|---|
 | `workel_whoami` | *(none)* | Identity check: which workspace, which person the connection acts as (`user`), which key, its current scopes, and its remaining rate-limit budget. Call this first to confirm the server is configured correctly and see which other tools this key can actually use. |
-| `workel_list_projects` | `read:projects` | List the projects visible to this key. Private projects and the per-user inbox project are never returned, and archived ones only with `archived: true`, which lists those instead. |
+| `workel_list_projects` | `read:projects` | List the projects visible to this key. Private projects and the per-user inbox project are returned only to a key that holds `use:private`, marked `private: true`, and archived ones only with `archived: true`, which lists those instead. |
 | `workel_get_project` | `read:projects` | Fetch one project by id, including its full (possibly truncated) description. |
 | `workel_list_project_columns` | `read:projects` | List a project's board columns — its kanban lists such as "To Do" or "Done" — not the tasks inside them. |
 | `workel_list_tasks` | `read:tasks` | List tasks, filterable by words in the title (`query`), assignee (`assignee_id`, or `me`), priority, project, column, completion, parent task, and due-date/update-time. Each task carries `url`, its page in Workel. A date filter that is not a date is refused here, because the API would ignore it and return every task. |
@@ -209,6 +209,13 @@ include the scope listed. List tools return 25 results per call by default
 | `workel_show_follow_ups` | `read:contacts` | Show the contacts whose follow-up day has come, longest waiting first. Never shows an email or a phone number. |
 | `workel_show_hours` | `read:time` | Show the key owner's own tracked time over seven days, per day and project. Nobody else's. |
 | `workel_show_form_results` | `read:forms` | Show a form's answers, counted, with the newest written ones. Questions about names, emails, dates and files are left out. |
+| `workel_show_client` | `read:contacts` | Show everything about one client as a card: their projects, what is late and open there, hours this month, meetings, form answers and the last contact. Each part needs its own read scope, and is left out without it. |
+| `workel_list_calls` | `read:calls` | The newest recorded calls the key's owner can open. Never one from a direct message. |
+| `workel_get_call` | `read:calls` | One recorded call with what was said, once it is written down. No speaker names and no times. A long call comes in parts. |
+| `workel_list_sheets` | `read:sheets` | List sheets, by project or by words in the name. |
+| `workel_get_sheet` | `read:sheets` | Read a tab of a sheet, with what its formulas come to. `not_calculated` lists the few cells only the app can work out. |
+| `workel_show_mail` | `read:mail` | Show emails from the key owner's **own** mailbox as a card: by default those waiting for an answer, with the replies you wrote ready to check. Never a teammate's or a shared mailbox. |
+| `workel_get_mail` | `read:mail` | One email conversation, its newest ten messages. |
 
 ### Write tools
 
@@ -257,6 +264,19 @@ one alone registers nothing, so a read-only install never sees them.
 | `workel_reschedule_booking` | `write:bookings` | Move a confirmed booking to an open time. The guest is emailed. |
 | `workel_delete_item` | `delete:items` | Move a task, doc, note or contact to the Trash. Its `name` is required, and Workel deletes nothing when it is not that item's name. |
 | `workel_restore_item` | `delete:items` | Bring one back from the Trash. |
+| `workel_transcribe_call` | `read:calls` | Have a recorded call written down. It uses AI credits of the workspace, once per call, so it counts as a write. |
+| `workel_review_call` | `write:tasks`, and `read:calls` | Show what was agreed on a call, with the tasks that follow, as a card to check first. Creates nothing itself. |
+| `workel_list_automations` | `write:automations` | The automations the key's owner made, in plain words. It reads, under the one scope automations have. |
+| `workel_list_automation_options` | `write:automations` | What an automation can be built from here, with the ids to use. |
+| `workel_review_automation` | `write:automations` | Show a new automation in plain words as a card, and how often it would have run lately. Turns nothing on itself. |
+| `workel_create_automation` | `write:automations` | Create an automation and turn it on. It does no more than the key itself may do; sending emails or confirming bookings by itself can only be turned on in Workel. |
+| `workel_update_automation` | `write:automations` | Turn an automation on or off. |
+| `workel_show_changes` | `write:undo` | Show what this connection changed on tasks, the last request or the last seven days, as a card to undo from. |
+| `workel_undo_changes` | `write:undo` | Put those changes back. Where somebody changed the same thing since, theirs is kept. |
+| `workel_review_sheet_rows` | `write:sheets`, and `read:sheets` | Show new rows in place in a sheet as a card, before they are added. |
+| `workel_add_sheet_rows` | `write:sheets` | Add rows at the end of a sheet or above a given row; formulas follow. |
+| `workel_update_sheet_cells` | `write:sheets` | Change cells by name, such as `C4`. |
+| `workel_draft_mail_reply` | `write:mail_drafts` | Save a reply as a draft in the key owner's own mail. It is never sent from here. |
 
 `workel_delete_event` deletes for good, behind `delete:events`, a scope of its
 own. `workel_delete_item` moves things to the Trash, behind `delete:items`: a
@@ -275,13 +295,13 @@ No tool deletes a project, a form, a file or a time entry, edits or deletes a
 comment or a chat message, cancels a booking that was accepted, or removes
 anybody from anything: the Public API has no such endpoint. A
 teammate's time entry cannot be changed either, a group chat's messages cannot
-be read, and mail is not reachable at all. A doc's body cannot be replaced whole:
+be read, and no email is ever sent. A doc's body cannot be replaced whole:
 its `text` leaves out images, comments and formatting, so writing it back would
 delete them. One day of a repeating event cannot be changed or removed on its
 own.
 
 The hosted server at `mcp.workel.com` runs with writes enabled, so all
-seventy-eight tools are available there — subject to the scopes the connected key
+ninety-eight tools are available there — subject to the scopes the connected key
 actually holds, and to the workspace's plan: on a plan where connected AI
 tools are read-only, the write tools are not offered at all and
 `workel_whoami` reports `key.write_access: false`. `write:attachments` is a
@@ -296,14 +316,16 @@ for contacts, notes, forms and bookings (`read:contacts`, `write:contacts`,
 docs and sending direct messages (`write:doc_edits`, `write:direct_messages`), and for answering bookings,
 changing projects, making forms, starting group chats and deleting
 (`write:bookings`, `write:project_changes`, `write:forms`, `write:group_chats`,
-`delete:items`):
+`delete:items`), and for calls, sheets, automations, undo, alerts, private things
+and mail (`read:calls`, `read:sheets`, `write:sheets`, `write:automations`,
+`write:undo`, `read:alerts`, `use:private`, `read:mail`, `write:mail_drafts`):
 `write:docs` still only creates docs, and `write:chat` only posts in project
 chats.
 
 ### Cards
 
 In a client that supports [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview)
-(Claude and ChatGPT do), the `workel_show_*` tools and the two `workel_review_*` tools answer with a card in
+(Claude and ChatGPT do), the `workel_show_*` tools and the `workel_review_*` tools answer with a card in
 the chat instead of plain text. The cards look like Workel, in light and dark,
 whatever the client's own style. Elsewhere the same tools return the same data
 as text. What a card can do:
@@ -313,6 +335,10 @@ as text. What a card can do:
 - **Who is busy:** hand up to two tasks to someone with room. Each task is read again first, and left alone if it changed hands.
 - **Follow-ups:** log a call, and move the follow-up day.
 - **Hours:** add time to a day that has none. It is logged from 9:00 in the person's own time zone.
+- **Client:** finish a task, log a call, move the follow-up, or ask for an email to be drafted.
+- **Changes:** untick what should stay, then undo the rest at once.
+- **Automation:** turn it on. **Sheet rows:** add them, and see the new totals.
+- **Mail:** read and change a reply, then save it to drafts.
 - **Message:** edit the text, pick the chat, send. For a direct message the person is fixed.
 
 `workel_review_tasks` is the step before tasks exist. Its Create button sends one
@@ -329,6 +355,25 @@ tool is not offered (a read-only key or plan, or writes switched off). The card 
 nothing from the network and holds no data of its own: `resources/read` returns
 the same document to everyone, and the tool's result fills it. After a change
 the card tells the model what was pressed, so the conversation stays right.
+
+### Events
+
+An app that supports MCP Events (ChatGPT does) can ask to be told when something
+happens in Workel: `events/list`, `events/subscribe` and `events/unsubscribe`, by
+webhook only, offered to a connection that holds `read:alerts`. What can be
+watched: a form is answered, a task is added, finished, late or given to the
+person, a booking comes in, a call recording is ready; each also needs the read
+scope for that thing. Workel first checks that the address answers for itself,
+signs what it sends, and stops when the subscription runs out or the connection
+loses the scope. This server keeps no subscriptions of its own. With several
+workspaces configured (stdio), events are not offered.
+
+### Private things
+
+By default a key sees nothing private. `use:private`, which a person turns on by
+itself and only for their own connection, adds their own Inbox, private projects
+and private sheets to the tools above. Projects and sheets from there carry `private: true`,
+and the task cards put them under "Only you can see these".
 
 ### Ready-made prompts
 

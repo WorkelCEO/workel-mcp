@@ -25,6 +25,7 @@ import { redact } from './api/redact';
 import { VERSION } from './version';
 import { SERVER_INSTRUCTIONS } from './tools/conventions';
 import { availablePrompts } from './prompts';
+import { EVENTS_SCOPE, registerEvents } from './events';
 import { CARD_MIME_TYPE, CARD_PAGE, CARD_RESOURCE_META, CARD_URI, CARD_URI_TEMPLATE } from './cards/page';
 
 /**
@@ -262,6 +263,8 @@ export function buildWorkspaceServer(
   }
 
   registerPrompts(server, registeredNames, registry);
+  // One workspace only: an app's request for alerts names no workspace.
+  if (registry.isSingle && registry.unionScopes.includes(EVENTS_SCOPE)) registerEvents(server, registry.entries[0].client);
   if ([...registeredTools.values()].some((tool) => tool.ui !== undefined)) registerCardPage(server);
 
   return server;

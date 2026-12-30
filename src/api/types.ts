@@ -27,6 +27,10 @@ export interface WireProject {
   emoji?: string | null;
   /** Optional: an API from before 2026-12-29 does not send it. */
   archived?: boolean;
+  /** Only the person this connection acts as can see it. Sent only where they let the connection use private things. */
+  private?: boolean;
+  /** Their own Inbox, which is a project of its own. */
+  inbox?: boolean;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -36,6 +40,8 @@ export interface Project {
   name: string;
   description: string | null;
   archived?: boolean;
+  private?: boolean;
+  inbox?: boolean;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -661,4 +667,181 @@ export interface WireTrashedItem {
   deleted: boolean;
   /** After a delete: false only for a blank note, which leaves nothing to bring back. */
   can_restore?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Recorded calls (`read:calls`)
+
+export interface WireCall {
+  id: string;
+  title: string;
+  status: string;
+  started_at: string | null;
+  ended_at: string | null;
+  duration_seconds: number | null;
+  started_by: { id: string; name: string } | null;
+  transcript_status: string;
+  /** What writing it down would cost, for a call nobody has had written down yet. */
+  transcript_credits: number | null;
+}
+
+export interface WireCallWithWords extends WireCall {
+  transcript: { status: string; text: string | null; partial: boolean; reason: string | null };
+}
+
+// ---------------------------------------------------------------------------
+// What this connection changed on tasks (`write:undo`)
+
+export interface WireAppChange {
+  id: number;
+  kind: 'created' | 'updated';
+  task_id: string;
+  /** Null for a task that is gone, or out of reach now. */
+  title: string | null;
+  url: string | null;
+  project: string | null;
+  changes: Array<{ field: string; from: string | null; to: string | null }>;
+  at: string | null;
+}
+
+export interface WireUndoResult {
+  id: number;
+  task_id: string;
+  title: string;
+  undone: boolean;
+  note: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Sheets (`read:sheets` / `write:sheets`)
+
+export type SheetValue = string | number | boolean | null;
+
+export interface WireSheetSummary {
+  id: string;
+  name: string;
+  project: { id: string; name: string } | null;
+  private: boolean;
+  can_edit: boolean;
+  revision: number;
+  url: string;
+  updated_at: string | null;
+}
+
+export interface WireSheet extends WireSheetSummary {
+  tabs: Array<{ id: string; name: string; last_row: number }>;
+  tab: { id: string; name: string };
+  /** Cells by column letter; an empty one is left out. */
+  rows: Array<{ row: number; cells: Record<string, SheetValue> }>;
+  formulas: Record<string, string>;
+  not_calculated: string[];
+  next_row: number | null;
+}
+
+// ---------------------------------------------------------------------------
+// Everything about one client (`read:contacts`). A part is null without its own scope.
+
+export interface WireClientOverview {
+  contact: WireContact;
+  projects: Array<{ id: string; name: string; emoji: string | null; url: string }> | null;
+  tasks: {
+    total: number;
+    done: number;
+    late: number;
+    open: Array<{
+      id: string; title: string; project_id: string; priority: string | null; due_date: string | null;
+      late: boolean; assignees: string[]; url: string;
+    }>;
+  } | null;
+  time: { month: string; seconds: number } | null;
+  bookings: Array<{
+    id: string; title: string | null; status: string; guest: string | null; starts_at: string | null; ends_at: string | null; past: boolean;
+  }> | null;
+  form_answers: Array<{ id: string; form_id: string; form: string; submitted_at: string | null }> | null;
+}
+
+// ---------------------------------------------------------------------------
+// Automations (`write:automations`)
+
+export interface AutomationWords {
+  when: string;
+  only_if: string[];
+  /** Whether one of only_if is enough. */
+  any: boolean;
+  then: string[];
+}
+
+export interface WireAutomation {
+  id: string;
+  name: string;
+  enabled: boolean;
+  stopped_reason: string | null;
+  words: AutomationWords;
+  last_run_at: string | null;
+  url: string;
+  created_at: string | null;
+}
+
+export interface WireAutomationPreview {
+  words: AutomationWords;
+  rule: Record<string, unknown>;
+  /** Up to five that would have set it off lately, newest first. Null for one that runs at set times. */
+  recent: Array<{ title: string; at: string | null; task_id: string | null }> | null;
+}
+
+// ---------------------------------------------------------------------------
+// The person's own mail (`read:mail` / `write:mail_drafts`)
+
+export interface WireMailPerson {
+  name: string | null;
+  email: string | null;
+}
+
+export interface WireMailThread {
+  id: string;
+  subject: string;
+  from: WireMailPerson | null;
+  snippet: string;
+  mailbox: string | null;
+  unread: boolean;
+  message_count: number;
+  last_message_at: string | null;
+  url: string;
+  waiting_for?: string | null;
+}
+
+export interface WireMailThreadWithMessages extends WireMailThread {
+  messages: Array<{
+    id: string; from: WireMailPerson; to: WireMailPerson[]; sent_at: string | null; text: string; cut: boolean; attachments: string[];
+  }>;
+  earlier_messages: number;
+}
+
+export interface WireMailDraft {
+  id: string;
+  thread_id: string;
+  to: unknown;
+  cc: unknown;
+  subject: string | null;
+  text: string;
+  sent: boolean;
+  url: string;
+}
+
+// ---------------------------------------------------------------------------
+// Alerts to an app's own address (`read:alerts`)
+
+export interface WireAlertEvent {
+  name: string;
+  description: string;
+  argument: string | null;
+  argument_required: boolean;
+}
+
+export interface WireAlert {
+  id: string;
+  event: string;
+  arguments: Record<string, string>;
+  expires_at: string;
+  created_at: string | null;
 }

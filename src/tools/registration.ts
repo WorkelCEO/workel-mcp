@@ -57,6 +57,13 @@ import { workelCreateForm, workelUpdateForm } from './writeForms';
 import { workelAddGroupChatMembers, workelCreateGroupChat, workelListGroupChats } from './workel_group_chats';
 import { workelAcceptBooking, workelDeclineBooking, workelRescheduleBooking } from './answerBookings';
 import { workelDeleteItem, workelRestoreItem } from './trash';
+import { workelReviewCall, workelTranscribeCall } from './workel_calls';
+import {
+  workelCreateAutomation, workelListAutomationOptions, workelListAutomations, workelReviewAutomation, workelUpdateAutomation,
+} from './automations';
+import { workelShowChanges, workelUndoChanges } from './undo';
+import { workelAddSheetRows, workelReviewSheetRows, workelUpdateSheetCells } from './workel_sheets';
+import { workelDraftMailReply } from './workel_mail';
 import type { ToolFactory } from './defineTool';
 
 /**
@@ -113,6 +120,21 @@ export const WRITE_TOOLS: ToolFactory[] = [
   workelRescheduleBooking,
   workelDeleteItem,
   workelRestoreItem,
+  // Under read:calls, but it uses up AI credits, so a read-only server doesn't offer it.
+  workelTranscribeCall,
+  workelReviewCall,
+  // The first two read, under the one scope automations have.
+  workelListAutomations,
+  workelListAutomationOptions,
+  workelReviewAutomation,
+  workelCreateAutomation,
+  workelUpdateAutomation,
+  workelShowChanges,
+  workelUndoChanges,
+  workelReviewSheetRows,
+  workelAddSheetRows,
+  workelUpdateSheetCells,
+  workelDraftMailReply,
 ];
 
 /**

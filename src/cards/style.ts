@@ -204,6 +204,29 @@ textarea { display: block; width: 100%; min-height: 84px; max-height: 360px; pad
 textarea:focus { outline: 0; border-color: var(--accent); }
 .sent { padding: 10px 14px; border-radius: 15px 15px 5px 15px; background: color-mix(in srgb, var(--accent) 9%, var(--sheet)); font-size: 15px; line-height: 23px; white-space: pre-wrap; }
 
+/* A rule in plain words: when, only if, then. */
+.rule { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); }
+.rule + .rule { margin-top: 8px; }
+.rule .kind { flex: none; min-width: 72px; padding: 3px 8px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent-text); font-size: 12px; line-height: 17px; font-weight: 500; text-align: center; }
+
+/* A few numbers side by side. */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.facts > div { padding: 10px 14px; border-radius: 14px; background: var(--sunken); }
+.facts b { display: block; font-size: 16px; line-height: 22px; }
+.facts span { font-size: 12px; line-height: 17px; color: var(--ink-subtle); }
+
+/* Rows of a sheet. */
+.sheet-view { margin: 0 -16px; padding: 0 16px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 10px; border-top: 1px solid var(--line-subtle); text-align: left; overflow-wrap: normal; }
+th { border-top: 0; padding-top: 0; color: var(--ink-subtle); font-size: 12px; font-weight: 400; }
+.num { text-align: right; white-space: nowrap; }
+.new td { background: color-mix(in srgb, var(--accent) 8%, transparent); font-weight: 500; }
+.new td:first-child { border-radius: 9px 0 0 9px; } .new td:last-child { border-radius: 0 9px 9px 0; }
+td .count { margin-left: 8px; white-space: nowrap; }
+.under { display: flex; justify-content: flex-end; padding: 8px 2px 2px; }
+.row + .composer { margin-bottom: 12px; }
+
 .gap { height: 14px; }
 .answers { gap: 18px 16px; }
 .answers .question { margin: 0; }
@@ -226,5 +249,6 @@ textarea:focus { outline: 0; border-color: var(--accent); }
   .row .buttons { margin-left: 46px; }
   .time { width: 62px; }
   .board { margin: 0 -14px -6px; padding: 1px 14px 7px; }
+  .sheet-view { margin: 0 -14px; padding: 0 14px; }
 }
 `;

@@ -25,13 +25,14 @@ import { createHash } from 'node:crypto';
 import { ICONS } from './icons';
 import { CORE, START } from './script/core';
 import { DRAFT_VIEWS } from './script/drafts';
+import { MORE_VIEWS } from './script/more';
 import { TASK_VIEWS } from './script/tasks';
 import { WORK_VIEWS } from './script/work';
 import { STYLE } from './style';
 
 const SCRIPT =
   '(function () {\n  var ICONS = ' + JSON.stringify(ICONS) + ';\n' +
-  CORE + TASK_VIEWS + DRAFT_VIEWS + WORK_VIEWS + START + '}());\n';
+  CORE + TASK_VIEWS + DRAFT_VIEWS + WORK_VIEWS + MORE_VIEWS + START + '}());\n';
 
 /** Workel's mark, as in the web app (frontend/src/assets/icons/WorkelShortLogo.tsx). */
 const MARK =

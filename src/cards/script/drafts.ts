@@ -82,7 +82,11 @@ export const DRAFT_VIEWS = String.raw`
       var settled = done || !able;
       var place = ui.project ? ui.project.name : data.new_project_name;
 
-      if (done) sentence(body, [[plural(ui.made.length, 'task')], ' created' + (place ? ' in ' : '.'), place ? [place] : '', place ? '.' : '']);
+      var choosing = !data.project && !data.new_project_name;
+      if (data.call && !done) {
+        sentence(body, rich(data.summary));
+        if (choosing) add(body, 'p', 'quiet', 'Which project are these for?');
+      } else if (done) sentence(body, [[plural(ui.made.length, 'task')], ' created' + (place ? ' in ' : '.'), place ? [place] : '', place ? '.' : '']);
       else if (data.new_project_name) sentence(body, [[plural(data.tasks.length, 'task')], ' for a new project, ', [place], '.']);
       else if (data.project) {
         sentence(body, [[plural(data.tasks.length, 'task')], place ? ' for ' : ' to add', place ? [place] : '',
@@ -159,6 +163,16 @@ export const DRAFT_VIEWS = String.raw`
         foot.appendChild(hint);
       }
     }
+  };
+
+  // The same draft, opened with what was agreed on a call.
+  VIEWS.call_review = {
+    icon: 'call',
+    badge: function () {
+      var minutes = Math.round((data.call.duration_seconds || 0) / 60);
+      return minutes ? minutes + ' min' : '';
+    },
+    draw: VIEWS.review.draw
   };
 
   // --- a message ----------------------------------------------------------
