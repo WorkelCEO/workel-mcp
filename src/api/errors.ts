@@ -9,7 +9,7 @@
  * but never carry prose. Without it a model was told "a field failed
  * validation" with no way to know which (MCP audit 2026-12-14).
  *
- * Matches on `error.code` ONLY, never on `error.message`. The upstream
+ * Matches on `error.code` ONLY, never on `error.message` (which one code passes on: see `SPOKEN_CODE`). The upstream
  * `message` is documented as "not intended for stable string matching —
  * match on `code`" (OpenAPI spec, ErrorEnvelope.code description) and is
  * never read by this module for ANY purpose — not for matching, and not
@@ -152,6 +152,11 @@ export const API_ERROR_CODES = [
   { code: 'column_not_empty', status: 409, type: 'invalid_request_error' }, // ProjectsController.php (destroyCard)
   { code: 'last_columns', status: 409, type: 'invalid_request_error' }, // ProjectsController.php (destroyCard)
   { code: 'name_mismatch', status: 409, type: 'invalid_request_error' }, // TrashController.php
+  // Calls, sheets, automations, mail and alerts, 2026-12-30.
+  { code: 'feature_unavailable', status: 403, type: 'permission_error' }, // Concerns/ReadsApiKeyContext.php
+  { code: 'automation_refused', status: 422, type: 'invalid_request_error' }, // AutomationsController.php (403 for what the key may not do itself)
+  { code: 'limit_reached', status: 409, type: 'invalid_request_error' }, // AlertsController.php
+  { code: 'callback_failed', status: 422, type: 'invalid_request_error' }, // AlertsController.php; `param` is the reason
 ] as const;
 
 export type KnownApiErrorCode = (typeof API_ERROR_CODES)[number]['code'];
@@ -326,7 +331,8 @@ const ERROR_CODE_MESSAGES: Record<KnownApiErrorCode, string> = {
   conflict:
     'Nothing was changed: it is no longer in a state where this can be done. A booking may already be ' +
     'answered, cancelled or over, or still wait to be accepted before it can move; a form may have been ' +
-    'changed by someone at the same moment. Read it again and tell the user what it says now.',
+    'changed by someone at the same moment; a sheet may have been changed since it was read; a call may still ' +
+    'be recorded or saved. Read it again and tell the user what it says now.',
 
   time_not_free:
     'The booking was not moved: that time is not one its booking page offers. Call workel_list_booking_times ' +
@@ -342,7 +348,37 @@ const ERROR_CODE_MESSAGES: Record<KnownApiErrorCode, string> = {
   name_mismatch:
     'Nothing was deleted: the item with that id is called something else. Read it again, tell the user its ' +
     'exact name, and ask before trying once more.',
+
+  feature_unavailable:
+    'This workspace does not have that part of Workel: its plan, its type or an admin leaves it out, or it is not ' +
+    'open to everybody yet. This will not succeed by retrying. Tell the user.',
+
+  automation_refused:
+    'Nothing was turned on: this automation cannot be made from here as it is. Correct it with what ' +
+    'workel_list_automation_options lists, or tell the user what is in the way.',
+
+  limit_reached:
+    'This connection already watches as many things as it can. One has to be stopped before another is added.',
+
+  callback_failed:
+    'The address given for alerts did not confirm that it takes them, so nothing is watched.',
 };
+
+/**
+ * The one code whose `message` is passed on. What is wrong with an automation cannot be said by a field name, and
+ * these sentences are written in the Workel API itself (AutomationRules, AutomationsController), about a rule this
+ * caller just sent. Still only plain characters, cut short and in quotes.
+ */
+const SPOKEN_CODE = 'automation_refused';
+
+function withReason(message: string, code: string, body: unknown): string {
+  if (code !== SPOKEN_CODE) return message;
+  const said = (body as { error?: { message?: unknown } }).error?.message;
+  if (typeof said !== 'string') return message;
+  // eslint-disable-next-line no-control-regex
+  const plain = said.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/"/g, "'").trim().slice(0, 300);
+  return plain === '' ? message : `${message} Workel says: "${plain}"`;
+}
 
 /** True for status codes worth an automatic retry (rate limits, server errors) — false for everything else. */
 function isTransientStatus(status: number): boolean {
@@ -476,7 +512,7 @@ export function mapApiError(
         requestId: sanitizedRequestId,
         param,
         message: withRequestIdSuffix(
-          withRetryAfterSuffix(withFieldSuffix(known, param), status, retryAfterSeconds),
+          withRetryAfterSuffix(withFieldSuffix(withReason(known, envelope.code, body), param), status, retryAfterSeconds),
           sanitizedRequestId
         ),
       };
