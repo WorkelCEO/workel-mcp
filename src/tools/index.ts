@@ -34,6 +34,10 @@ import { workelShowFollowUps, workelShowFormResults, workelShowHours } from './s
 import { workelShowLateTasks, workelShowProjectStatus, workelShowTeamLoad } from './showWork';
 import { workelListBookingTimes } from './answerBookings';
 import { workelGetForm, workelListBookings, workelListFormResponses, workelListForms } from './workel_forms_bookings';
+import { workelGetCall, workelListCalls } from './workel_calls';
+import { workelGetSheet, workelListSheets } from './workel_sheets';
+import { workelShowClient } from './showClient';
+import { workelGetMail, workelShowMail } from './workel_mail';
 
 export const READ_TOOLS: ToolFactory[] = [
   workelWhoami,
@@ -75,6 +79,13 @@ export const READ_TOOLS: ToolFactory[] = [
   workelShowFollowUps,
   workelShowHours,
   workelShowFormResults,
+  workelShowClient,
+  workelListCalls,
+  workelGetCall,
+  workelListSheets,
+  workelGetSheet,
+  workelShowMail,
+  workelGetMail,
 ];
 
 export * from './conventions';

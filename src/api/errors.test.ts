@@ -301,3 +301,9 @@ describe('the rejected field (`error.param`) is named, sanitized, and never carr
     expect(notRateLimit.message).not.toContain('wait about');
   });
 });
+
+it('automation_refused: the one code that passes on what the API says, plain, short and quoted', () => {
+  const said = (message: string) => mapApiError(422, { error: { code: 'automation_refused', type: 'invalid_request_error', message } }).message;
+  expect(said('Say which chat to post in.')).toContain('Workel says: "Say which chat to post in."');
+  expect(said('a"\n' + 'b'.repeat(500))).toMatch(/Workel says: "a' b{297}"/);
+});

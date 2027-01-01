@@ -79,10 +79,10 @@ describe('write tools reach the shipped server', () => {
         'workel_update_event',
       ])
     );
-    // Eighteen reads (workel_search and the six cards included), plus the seven tools that write:tasks, write:comments and
+    // Eighteen reads (workel_search and the six cards included), plus the eight tools that write:tasks, write:comments and
     // write:events reach. Not workel_delete_event: that needs delete:events.
     expect(result?.toolNames).not.toContain('workel_delete_event');
-    expect(result?.toolNames).toHaveLength(25);
+    expect(result?.toolNames).toHaveLength(26);
   });
 
   it('withholds them when the flag is absent, even though the key carries write scopes', async () => {

@@ -17,6 +17,7 @@ export const CORE = String.raw`
   var input = {};         // the arguments it was called with
   var context = {};       // the client's theme, locale, time zone
   var abilities = {};     // what the client lets a card do
+  var host = '';          // the client's own name
   var open = {};          // lists shown in full
   var state = {};         // row id -> { busy, error, note }
   var ui = {};            // what the person has picked or typed so far
@@ -119,6 +120,13 @@ export const CORE = String.raw`
 
   // Whether a button that needs this tool would work.
   function may(flag) { return !!data[flag] && !!abilities.serverTools; }
+
+  // Say something in the chat in the person's name. Ids and our own words only:
+  // what other people typed must not reach the model as if this person said it.
+  function canAsk() { return !!abilities.message; }
+  function ask(text) {
+    request('ui/message', { role: 'user', content: [{ type: 'text', text: text }] }).catch(function () {});
+  }
 
   // The API keeps an idempotency key for a day. Past that, a button could do
   // the same thing a second time, so an older card has none.
@@ -227,6 +235,13 @@ export const CORE = String.raw`
     return link;
   }
 
+  // A button that leads into Workel.
+  function outward(label, url) {
+    var link = name(label, url);
+    link.className = 'btn';
+    return link;
+  }
+
   // A project's own mark. Older projects can hold a word there, not a picture.
   function mark(emoji) { return emoji && !/^[\x20-\x7e]*$/.test(emoji) ? emoji : ''; }
   function withMark(emoji, text) { return (mark(emoji) ? mark(emoji) + ' ' : '') + text; }
@@ -261,6 +276,11 @@ export const CORE = String.raw`
       else line.appendChild(document.createTextNode(part));
     });
     return line;
+  }
+
+  // The same from the model's own summary, where ** stands around what matters.
+  function rich(text) {
+    return text.split('**').map(function (part, i) { return i % 2 ? [part] : part; }).filter(function (part) { return part.length && part[0] !== ''; });
   }
 
   function list(into, key, items, first, drawOne) {
@@ -413,6 +433,7 @@ export const START = String.raw`
     appCapabilities: { availableDisplayModes: ['inline'] }
   }).then(function (result) {
     abilities = result.hostCapabilities || {};
+    host = String((result.hostInfo || {}).name || '');
     adopt(result.hostContext || {});
     post({ method: 'ui/notifications/initialized', params: {} });
     draw();

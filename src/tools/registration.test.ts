@@ -22,7 +22,7 @@ describe('WRITE_TOOLS registry', () => {
   // The exhaustive list matters more than its length: a tool that mutates
   // workspace data but is missing here would never pass through the D5
   // double opt-in, so it would register on a read-only install.
-  it('contains exactly the twenty-six write tools — no more, no fewer', () => {
+  it('contains exactly the write tools — no more, no fewer', () => {
     const names = WRITE_TOOLS.map((factory) => factory(fakeClient()).name);
 
     expect(new Set(names)).toEqual(
@@ -66,9 +66,22 @@ describe('WRITE_TOOLS registry', () => {
         'workel_reschedule_booking',
         'workel_delete_item',
         'workel_restore_item',
+        'workel_transcribe_call',
+        'workel_review_call',
+        'workel_list_automations',
+        'workel_list_automation_options',
+        'workel_review_automation',
+        'workel_create_automation',
+        'workel_update_automation',
+        'workel_show_changes',
+        'workel_undo_changes',
+        'workel_review_sheet_rows',
+        'workel_add_sheet_rows',
+        'workel_update_sheet_cells',
+        'workel_draft_mail_reply',
       ])
     );
-    expect(names).toHaveLength(39);
+    expect(names).toHaveLength(52);
   });
 
   it('every write tool declares the scope of its endpoint, never a read:* one', () => {
@@ -115,6 +128,19 @@ describe('WRITE_TOOLS registry', () => {
       workel_reschedule_booking: 'write:bookings',
       workel_delete_item: 'delete:items',
       workel_restore_item: 'delete:items',
+      workel_transcribe_call: 'read:calls',
+      workel_review_call: 'write:tasks',
+      workel_list_automations: 'write:automations',
+      workel_list_automation_options: 'write:automations',
+      workel_review_automation: 'write:automations',
+      workel_create_automation: 'write:automations',
+      workel_update_automation: 'write:automations',
+      workel_show_changes: 'write:undo',
+      workel_undo_changes: 'write:undo',
+      workel_review_sheet_rows: 'write:sheets',
+      workel_add_sheet_rows: 'write:sheets',
+      workel_update_sheet_cells: 'write:sheets',
+      workel_draft_mail_reply: 'write:mail_drafts',
     };
 
     for (const factory of WRITE_TOOLS) {
@@ -123,7 +149,8 @@ describe('WRITE_TOOLS registry', () => {
       // none) — a write tool without one would silently bypass gate (a).
       expect(tool.scope).toBeDefined();
       expect(tool.scope).toBe(scopeByName[tool.name]);
-      expect(tool.scope).toMatch(/^(write|delete):/);
+      // Having a call written down changes nothing but costs AI credits, so it counts as a write under its read scope.
+      if (tool.name !== 'workel_transcribe_call') expect(tool.scope).toMatch(/^(write|delete):/);
     }
   });
 });
@@ -179,7 +206,7 @@ describe('the D5 double opt-in gate, end to end through buildServer', () => {
     const names = registeredToolNames(server);
 
     if (expectWriteToolsRegistered) {
-      expect(names.sort()).toEqual(['workel_create_task', 'workel_create_tasks', 'workel_review_tasks', 'workel_update_task']);
+      expect(names.sort()).toEqual(['workel_create_task', 'workel_create_tasks', 'workel_review_call', 'workel_review_tasks', 'workel_update_task']);
     } else {
       expect(names).toEqual([]);
     }

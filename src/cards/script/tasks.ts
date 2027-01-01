@@ -76,13 +76,13 @@ export const TASK_VIEWS = String.raw`
   function groupOf(task) {
     if (!task.group) {
       var away = task.due_date ? daysAway(task.due_date) : null;
-      task.group = task.completed ? 'done' : away === null ? 'undated' : away < 0 ? 'late' : away === 0 ? 'today' : 'later';
+      task.group = task.completed ? 'done' : task.only_you ? 'own' : away === null ? 'undated' : away < 0 ? 'late' : away === 0 ? 'today' : 'later';
     }
     return task.group;
   }
   var GROUPS = [
     ['late', 'red', 'Overdue'], ['today', 'violet', 'Today'], ['later', '', 'Coming up'],
-    ['undated', '', 'No date'], ['done', 'green', 'Done']
+    ['undated', '', 'No date'], ['own', '', 'Only you can see these'], ['done', 'green', 'Done']
   ];
 
   function taskSentence() {
@@ -98,13 +98,19 @@ export const TASK_VIEWS = String.raw`
     return next ? ['Nothing is late. The next one is due ', [onDay(next.due_date)], '.'] : ['Nothing here has a due date yet.'];
   }
 
+  // From their own Inbox and private projects, where the person let this connection see them.
+  function ownWords(tasks) {
+    var own = tasks.filter(function (task) { return task.only_you && !task.completed; }).length;
+    return own ? [' ' + spelled(own) + (own === 1 ? ' is' : ' are') + ' only visible to you.'] : [];
+  }
+
   VIEWS.tasks = {
     icon: 'tasks',
     tool: 'workel_show_tasks',
     badge: function () { return data.total ? data.total + (data.total_is_minimum ? '+' : '') : ''; },
     draw: function (body) {
       if (!data.tasks.length) { sentence(body, ['Nothing here. You are all caught up.']); return; }
-      sentence(body, taskSentence());
+      sentence(body, taskSentence().concat(ownWords(data.tasks)));
       GROUPS.forEach(function (group) {
         var here = data.tasks.filter(function (task) { return groupOf(task) === group[0]; });
         if (here.length) list(column(body, group[1], group[2], here.length), group[0], here, 6, function (task) { return taskRow(task, true); });
@@ -151,10 +157,14 @@ export const TASK_VIEWS = String.raw`
         var due = data.total + (data.total_is_minimum ? ' or more' : '') + (data.total === 1 ? ' task' : ' tasks');
         parts.push(events.length ? ', and ' : '', [due], ' due');
       }
-      sentence(body, parts.length ? parts.concat('.') : ['Nothing on this day.']);
+      sentence(body, parts.length ? parts.concat('.', ownWords(tasks)) : ['Nothing on this day.']);
       if (events.length) list(add(body, 'div', tasks.length ? 'events' : ''), 'events', events, 8, eventRow);
       if (tasks.length) {
-        list(column(body, 'violet', 'Tasks due', data.total + (data.total_is_minimum ? '+' : '')), 'tasks', tasks, 6, function (task) { return taskRow(task, true); });
+        var own = tasks.filter(function (task) { return task.only_you; });
+        var shared = tasks.filter(function (task) { return !task.only_you; });
+        var rowOf = function (task) { return taskRow(task, true); };
+        if (shared.length) list(column(body, 'violet', 'Tasks due', data.total - own.length + (data.total_is_minimum ? '+' : '')), 'tasks', shared, 6, rowOf);
+        if (own.length) list(column(body, '', 'Only you can see these', own.length), 'own', own, 6, rowOf);
         if (data.total > tasks.length) add(body, 'p', 'note', 'Here are the first ' + tasks.length + '. Ask in the chat to narrow it down.');
       }
       if (data.repeats_missing) add(body, 'p', 'note', 'Repeating events may be missing from this day.');

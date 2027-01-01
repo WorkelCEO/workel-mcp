@@ -65,14 +65,8 @@ export const WORK_VIEWS = String.raw`
     if (now.error) add(meta, 'span', 'problem', now.error);
     if (now.note) return item;
 
-    var opened = ui.open && ui.open.id === contact.id ? ui.open.what : null;
-    var flip = function (kind) {
-      ui.open = opened === kind ? null : { id: contact.id, what: kind };
-      ui.note = '';
-      ui.next = 'week';
-      ui.focus = opened === kind ? null : kind === 'call' ? 'note-' + contact.id : 'move-' + contact.id;
-      draw();
-    };
+    var opened = openedOn(contact);
+    var flip = function (kind) { flipContact(contact, kind); };
     var canCall = may('can_log') && fresh(data.made_at);
     var ends = el('div', 'buttons');
     if (may('can_update')) {
@@ -80,15 +74,29 @@ export const WORK_VIEWS = String.raw`
     }
     if (canCall) ends.appendChild(hold(button('Log call', 'main', 'call-' + contact.id, function () { flip('call'); }, 'call'), now.busy));
     if (ends.childNodes.length) row.appendChild(ends);
-    if (!opened) return item;
+    if (opened) item.appendChild(contactPanel(contact, opened, now));
+    return item;
+  }
 
-    var panel = add(item, 'div', 'panel');
+  function openedOn(contact) { return ui.open && ui.open.id === contact.id ? ui.open.what : null; }
+  function flipContact(contact, kind) {
+    var opened = openedOn(contact);
+    ui.open = opened === kind ? null : { id: contact.id, what: kind };
+    ui.note = '';
+    ui.next = 'week';
+    ui.focus = opened === kind ? null : kind === 'call' ? 'note-' + contact.id : 'move-' + contact.id;
+    draw();
+  }
+
+  // The few fields under a contact: a new follow-up day, or what came of a call.
+  function contactPanel(contact, opened, now) {
+    var panel = el('div', 'panel');
     var fields = add(panel, 'div', 'what');
     if (opened === 'move') {
       add(fields, 'h3', '', 'When will you get back to ' + contact.name + '?');
       add(fields, 'div', 'fields').appendChild(segments('later-' + contact.id, 'New follow-up day', laterOptions(), null, now.busy,
         function (choice) { saveFollowUp(contact, false, choice); }));
-      return item;
+      return panel;
     }
     var note = el('input');
     note.type = 'text';
@@ -109,7 +117,7 @@ export const WORK_VIEWS = String.raw`
     save.appendChild(hold(button(now.busy ? 'Saving' : 'Save', 'main', 'save-' + contact.id, function () {
       saveFollowUp(contact, true, may('can_update') ? ui.next : null);
     }), now.busy));
-    return item;
+    return panel;
   }
 
   VIEWS.follow_ups = {

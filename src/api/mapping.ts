@@ -423,6 +423,8 @@ export function mapProjectFromWire(project: WireProject): Project {
     name: project.name,
     description: project.description,
     ...(project.archived === undefined ? {} : { archived: project.archived }),
+    ...(project.private === undefined ? {} : { private: project.private }),
+    ...(project.inbox === undefined ? {} : { inbox: project.inbox }),
     created_at: project.created_at,
     updated_at: project.updated_at,
   };

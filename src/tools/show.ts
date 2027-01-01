@@ -50,6 +50,8 @@ interface CardTask {
   project: string | null;
   /** The project's own mark, from an API that sends it. */
   emoji: string | null;
+  /** In their own Inbox or a private project. */
+  only_you?: true;
   assignees: string[];
 }
 
@@ -60,6 +62,8 @@ export interface Names {
   projects: Map<string, string>;
   /** Project id to emoji, for the projects that have one. */
   emojis: Map<string, string>;
+  /** Projects only this person can see: their Inbox and their private ones, when they let this connection use them. */
+  own: Set<string>;
   members: Map<string, string>;
 }
 
@@ -112,8 +116,9 @@ export async function readNames(client: WorkelApiClient, context: ToolContext, w
     read<WireMember>('/members', 'workel_list_members'),
   ]);
   return {
-    projects: new Map(projects.map((row) => [row.id, row.name])),
+    projects: new Map(projects.map((row) => [row.id, row.inbox ? 'Your Inbox' : row.name])),
     emojis: new Map(projects.flatMap((row) => (row.emoji ? [[row.id, row.emoji]] : []))),
+    own: new Set(projects.flatMap((row) => (row.inbox || row.private ? [row.id] : []))),
     members: new Map(members.map((row) => [row.id, row.name])),
   };
 }
@@ -131,6 +136,7 @@ export function toCardTask(task: Task, names: Names): CardTask {
     column: task.column?.name ?? null,
     project: task.project_id === null ? null : names.projects.get(task.project_id) ?? null,
     emoji: task.project_id === null ? null : names.emojis.get(task.project_id) ?? null,
+    ...(task.project_id !== null && names.own.has(task.project_id) ? { only_you: true } : {}),
     assignees: task.assignee_ids.flatMap((id) => names.members.get(id) ?? []),
   };
 }
